@@ -1,7 +1,7 @@
 # <feature>: specification
 
-<!-- What a change must do, as numbered checkable requirements. Written before implementation; implementers and
-reviewers check against it. Status: draft | approved | implemented. -->
+<!-- What a change must do, as numbered checkable requirements; the result is checked against it. Status: draft |
+approved | implemented. -->
 
 Status: <status>
 

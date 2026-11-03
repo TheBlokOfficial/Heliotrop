@@ -9,9 +9,9 @@ story of how the work went. -->
 
 ## State
 
-- Branch: <name>
-- Uncommitted changes: <none | files>
-- Last check: <command and result | not run>
+- <where the work stands>
+- Last check: <check and result | not run>
+- <optional, under version control: branch; uncommitted changes>
 
 ## Left
 

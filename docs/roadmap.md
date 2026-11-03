@@ -6,18 +6,16 @@ odhaczany, nie usuwany; zakończony etap zwija się do jednej linii. -->
 
 ## Gdzie jesteśmy
 
-Wersje 2.0, 2.1 i 3.0 są gotowe, zatwierdzone i wypchnięte. Wersja 3.0: kontrakt `.claude/contract.md` zamiast notatek
-o projekcie, blok w `CLAUDE.md`, strażnik (bez kontraktu hooki milczą), liczby w jednym miejscu (`hooks/common.js`),
-`init` proponuje zestaw dokumentów; usunięte: skill `guide`, komunikat o cache, reguła o dwóch agentach piszących.
-Wersja 3.1 jest gotowa: poprzeczka jakości z 3.0 wycofana (źle odczytana intencja), w jej miejsce twarda reguła
-„Struktury silnika” (kontrakt, roadmapa, notatki przekazania i reguły w strukturze silnika i aktualne; wyjątek robi
-tylko użytkownik). Następny krok bez zmian: obserwacja w prawdziwych projektach, w tym migracja projektów z 2.x przez
-`/heliotrop:init`.
+Wersje do 3.1 są gotowe. Wersja 4.0 jest gotowa ([notatka projektowa](design/heliotrop-4.0.md)): silnik nie wchodzi
+do projektu. Wszystko, co należy do silnika, leży w `.claude/heliotrop/` (kontrakt `contract.md`); bez bloku w
+`CLAUDE.md` i bez narzucanych dokumentów. Silnik wymaga jakości dokumentów, nie ich rodzaju: dokumenty projektu
+zostają w projekcie, w jego formatach, a kontrakt tylko na nie wskazuje. Projekty 3.x działają dalej, dopóki
+`/heliotrop:init` ich nie zmigruje. Następny krok: obserwacja w prawdziwych projektach, w tym migracja z 3.x.
 
 ## Czeka na Ciebie
 
-- Po zatwierdzeniu wersji 3.1: przebudowanie archiwum `build/` (`build.bat`).
-- Przeinstalowanie wtyczki z wersji 3.1 (README).
+- Obserwacja wersji 4.0 w realnych sesjach i uwagi do 4.1.
+- Przeinstalowanie wtyczki z wersji 4.0 (README).
 
 ## Etapy
 
@@ -35,15 +33,18 @@ tylko użytkownik). Następny krok bez zmian: obserwacja w prawdziwych projektac
 
 ### ✓ Heliotrop 3.1: struktury silnika zamiast poprzeczki jakości, gotowe 2026-10-31 ([rejestr](decisions.md))
 
+### ✓ Heliotrop 4.0: silnik poza projektem, gotowe 2026-11-03 ([notatka projektowa](design/heliotrop-4.0.md))
+
 ### Wdrożenie
 
 Silnik działa w prawdziwych sesjach, a jego zachowanie jest sprawdzone w praktyce.
 
 - [ ] Przeinstalowanie wtyczki (patrz Czeka na Ciebie).
 - [ ] Sprawdzenie, czy żadna inna wtyczka Claude Code nie nazywa się `heliotrop`.
-- [ ] Pierwszy prawdziwy projekt (z notatkami 2.x lub kontraktem 1.x) przechodzi przez `/heliotrop:init`, a jego sesje
-  są obserwowane pod kątem: punktów kontekstu, reguły „Struktury silnika”, zachowania strażnika, bloku w `CLAUDE.md` w
-  subagentach, raportu końcowego i notatki przekazania.
+- [ ] Pierwszy prawdziwy projekt (z kontraktem 3.x, notatkami 2.x lub kontraktem 1.x) przechodzi przez
+  `/heliotrop:init`, a jego sesje są obserwowane pod kątem: punktów kontekstu, zachowania strażnika, mapy dokumentów w
+  kontrakcie, ścieżki kontraktu w subagentach (skill `protocol`), raportu końcowego i przekazania.
+- [ ] Test odinstalowania: po usunięciu `.claude/heliotrop/` nic poza nim nie wspomina silnika i nic się nie psuje.
 
 ### Pomiar
 

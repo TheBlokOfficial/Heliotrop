@@ -1,5 +1,11 @@
 # Project contract
 
+## Project
+<!-- Map of the project, pointers only: where the project's own documents (conventions, rules, glossary, what never to touch), the code and its entry points are. -->
+
+## Language
+<!-- Conversation language; where the project states the language of its documents, code and commits, if it does. -->
+
 ## Workflow
 <!-- How review, tests, verification and commits run here. -->
 
@@ -7,7 +13,7 @@
 <!-- Check commands; optional line "on-edit: <command> {file}" runs after each file edit, written at the start of a line. -->
 
 ## Documents
-<!-- Paths of the documents the engine works through: status, decisions, handover notes, roadmap, others. -->
+<!-- The documents the engine works through (state of work, decisions, handover notes, others): path or outside location, purpose, format; "read-only" where the engine only reads. A declined proposal: the document and the date. -->
 
 ## User decisions
 <!-- What the user decides beyond the engine's list. -->

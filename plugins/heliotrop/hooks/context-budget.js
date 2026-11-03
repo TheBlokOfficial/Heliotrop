@@ -1,9 +1,11 @@
-// PostToolUse (every tool): context notices, each level said once (orchestrator rules, Hard rules).
-// Only in projects with a contract (.claude/contract.md); elsewhere silent.
+// PostToolUse (every tool): context notices, each level said once. Only in projects with a contract
+// (.claude/heliotrop/contract.md, or the 3.x .claude/contract.md); elsewhere silent.
 // - Subagent: tells it when its context nears and passes the subagent budget (`context-budget:` in the contract),
-//   so it wraps up and returns `partial` instead of growing past it.
-// - Main thread: notices at the `main-context:` points of the contract, then every further reminder step.
-// The numbers are in common.js. Never fails the call: always exit 0.
+//   so it wraps up and returns `partial` instead of growing past it (protocol skill, Budget item).
+// - Main thread: notices at the `main-context:` points of the contract, then every further reminder step (the
+//   orchestrator's `## Hard rules` say what to do).
+// The notices give the numbers and point to those rules. The numbers are in common.js. Never fails the call: always
+// exit 0.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -95,19 +97,15 @@ function runSubagent(input, contract) {
   if (level <= sent) return;
   writeState(sf, { level });
 
-  // Level 1 lets a slice whose work is done run its build and tests; from level 2 on there is no exemption.
+  // What each level asks is in the protocol's Budget item; the notice gives the numbers and the step.
   const text = level === 0
-    ? `Context budget: ~${k(tokens)} tokens of the ~${k(budget)} slice budget. Plan to finish within the ` +
-      'budget; if much remains, finish the current step and return `Status: partial` with the remaining steps ' +
-      '(protocol).'
+    ? `Context budget: ~${k(tokens)} tokens of the ~${k(budget)} slice budget; plan to finish within it`
     : level === 1
-      ? `Context budget: ~${k(tokens)} tokens, past the ~${k(budget)} slice budget. Wrap up: finish or undo ` +
-        'the edit in progress, save what is done, return `Status: partial` with the remaining steps; only the ' +
-        'build and tests of finished work may still run; if only these remained and they pass, return as ' +
-        'usual (protocol).'
-      : `Context budget: ~${k(tokens)} tokens, far past the ~${k(budget)} slice budget. Stop now and ` +
-        'return `Status: partial` (protocol).';
-  emit(text, null);
+      ? `Context budget: ~${k(tokens)} tokens, past the ~${k(budget)} slice budget; wrap up and return ` +
+        '`Status: partial`'
+      : `Context budget: ~${k(tokens)} tokens, far past the ~${k(budget)} slice budget; stop now and return ` +
+        '`Status: partial`';
+  emit(`${text} (protocol, Budget).`, null);
 }
 
 function runMain(input, contract) {
@@ -125,20 +123,18 @@ function runMain(input, contract) {
 
   // Level 0 = notice point; 1 = hard point; 2, 3, ... = each further MAIN_REMIND_STEP past the hard point.
   const level = tokens < notice ? -1 : tokens < hard ? 0 : 1 + Math.floor((tokens - hard) / MAIN_REMIND_STEP);
+  // What each point asks is in the orchestrator's `## Hard rules`; the notice gives the numbers.
+  const rules = "; act on it per the orchestrator's `## Hard rules`.";
   if (level > sent) {
     if (level === 0) {
-      model.push(`Main context: ~${k(tokens)} tokens, notice point reached. Plan the landing: finish the items in ` +
-        'progress, start no large new topic, prepare a handover if the rest will not fit (orchestrator rules, ' +
-        'Hard rules).');
+      model.push(`Main context: ~${k(tokens)} tokens, notice point (~${k(notice)}) reached${rules}`);
       user.push(`Main context: ~${k(tokens)} tokens. The context is large; planning the landing.`);
-    } else if (level === 1 || sent < 1) { // a jump past the hard point still gets the hand-over procedure
-      model.push(`Main context: ~${k(tokens)} tokens, hard point (~${k(hard)}) reached. Dispatch no new ` +
-        'agents, collect running ones, run the heliotrop:handover skill, tell the user what is done, what is left ' +
-        'and how to continue, and ask what next (orchestrator rules, Hard rules).');
+    } else if (level === 1 || sent < 1) { // a jump past the hard point still gets the hard-point notice
+      model.push(`Main context: ~${k(tokens)} tokens, hard point (~${k(hard)}) reached${rules}`);
       user.push(`Main context: ~${k(tokens)} tokens, limit (~${k(hard)}) reached; handing over.`);
     } else {
-      model.push(`Main context: ~${k(tokens)} tokens, past the ~${k(hard)} hard point. Hand over now if ` +
-        'not done (orchestrator rules, Hard rules).');
+      model.push(`Main context: ~${k(tokens)} tokens, past the ~${k(hard)} hard point; hand over now if not ` +
+        "done (orchestrator's `## Hard rules`).");
       user.push(`Main context: ~${k(tokens)} tokens, past the ~${k(hard)} limit.`);
     }
   }

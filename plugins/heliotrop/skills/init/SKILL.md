@@ -1,51 +1,71 @@
 ---
 name: init
-description: Set up the engine in a project, orient in it, or update its setup. Surveys what exists, asks only what the survey cannot show, writes the workflow contract (.claude/contract.md) and a marked block in the root CLAUDE.md, and migrates 2.x project notes and 1.x contracts. Use when a project has no contract, when the user asks to set the engine up, or to review or update the contract.
+description: Set the engine up in a project, migrate an earlier setup (3.x, 2.x, 1.x) or review the existing one. Surveys what exists, asks only what the survey cannot show and writes the workflow contract (.claude/heliotrop/contract.md); in an empty directory, talks through the start of the project. Use only when the user asks to set up, migrate or review the engine's setup; a missing contract alone is no reason to run it.
 ---
 
 # Set up and orient
 
-Orient in the project the way a new colleague would: look first, then talk. You plan and ask; the reading runs in
-one `heliotrop:researcher` slice. Existing documents and agent configuration stay as they are unless the user approves
-a change. Nothing is written until the user approves the whole draft (step 4).
+Orient in the project the way a new colleague would: look first, then talk. You plan and ask; the reading runs in one
+`heliotrop:researcher` slice. The engine's files go in `.claude/heliotrop/`; the project's files change only where the
+user approves (orchestrator `## Hard rules`, Quality, not kind). Nothing is written until the user approves the whole
+draft, and the contract is written last.
 
-1. Survey: one `heliotrop:researcher` slice. Brief: what the project is; build, test and lint commands; CI;
-   conventions (commits, branches, code rules); agent configuration (CLAUDE.md, AGENTS.md, `.claude/`), separating
-   project knowledge from generic workflow; the languages of documents, code and commits; one line per document
-   (path, purpose); earlier setups: `.claude/project.md` (2.x notes), or a 1.x contract (`.claude/project.md` with
-   key lines such as `context-budget:`, a `## Pipeline` or `## Definition of done` heading); an existing
-   `.claude/contract.md` and `engine:begin` block.
-2. Conversation: tell the user briefly what the survey found, then ask only what it cannot show, all questions in one
-   message. Each has a recommendation and a one-line reason; "defaults OK" is a valid answer. Topics: tests, review and
-   commits (who, when, push); language (conversation, documents, code); what the user decides beyond the engine's
-   list; anything agents should always or never do.
-3. Git check: is it a git repository, does it have a remote, is it GitHub with `gh auth status` ok. For each missing
-   piece, one line on what it gives (history and undo; backup and sharing) and a question. Run `git init` or create
-   the repository only after a yes.
-4. Draft: three parts, shown together.
-   - `.claude/contract.md` from `contract-template.md` (in this skill's directory): keep headings, order and
-     comments as they are. Fill only what is not a default or cannot be seen in the repository; never write default
-     values; `## Overrides` only for real deviations.
-   - Root `CLAUDE.md` from `claude-block-template.md`: create the file if missing; write or update only between
-     `<!-- engine:begin -->` and `<!-- engine:end -->`; never touch text outside the markers; leave out facts the rest
-     of CLAUDE.md already states. The boundary paragraph stays word for word.
-   - Documents: the standard set `docs/roadmap.md` (status, from `write-doc/templates/roadmap.md`) and
-     `docs/sessions/` (handover notes, filled later by the handover skill from `write-doc/templates/handover-note.md`).
-     Where the project already has an equivalent (a status document, a notes folder), map it instead of creating a
-     duplicate, and say so. Compare it with the `write-doc` template for that document; if it differs, propose
-     restructuring and list concretely what changes (sections added, renamed, moved; content that leaves and where
-     it goes). If declined, it keeps its format and `## Documents` marks it "own format". A decision register stays
-     optional: map it if the project keeps one, create it later when the work needs it. The resulting paths go into
-     `## Documents` (status, handover notes, decisions if any).
-5. Migration: the content of `.claude/project.md` (2.x notes or 1.x contract) goes into the draft: project facts,
-   language, conventions and always/never rules into the block; workflow, checks, documents, user decisions and
-   overrides (`context-budget:`, `main-context:`, `on-edit:`) into the contract; drop 1.x sections the contract does
-   not have; drop default values.
-6. A project that already has a contract: review it and the block against the survey and propose changes; never
-   overwrite without approval.
-7. Write after the user approves the draft: the contract in one pass, the block, and each missing or
-   approved-for-restructuring document (a `heliotrop:doc-writer` slice per document). Then propose removing
-   `.claude/project.md` if it existed; delete it only after approval.
-8. Finish with a short plain summary: what was set up, what the user's part is (approve decisions and commits, keep
-   the contract current), and when it acts: the hooks read the contract on every call, so they act at once; the
-   orchestrator rules and the contract are injected into the context from the next session.
+## Survey
+
+Brief the researcher on: what the project is; where its code and documents are, one line per document (path,
+purpose, format); conventions and agent configuration (CLAUDE.md, AGENTS.md, `.claude/`); the languages in use;
+duplicates, contradictions and stale information in the documents; earlier setups (see Migration) and every mention of
+the engine outside `.claude/heliotrop/`. For a software project also: build, test and lint commands, CI, and git (a
+repository, a remote, GitHub with `gh auth status` ok).
+
+## An empty or new project
+
+An empty or near-empty directory has nothing to survey: talk instead. Ask what we are building, for whom, what the
+first result is and the stack, then help start the project (its first files; for software, a git repository after a
+yes). The contract follows from the answers.
+
+## Conversation
+
+Tell the user briefly what the survey found, then ask only what it cannot show, all in one message, each question with
+a recommendation and a one-line reason; "defaults OK" is a valid answer. Topics: tests, review and commits (who, when,
+push); the conversation language; what the user decides beyond the orchestrator's list; preferences for work with the
+engine. For a software project, each missing git piece gets one line on what it gives (history and undo; backup and
+sharing) and a question; create it only after a yes.
+
+List what is objectively wrong in the existing documents (duplicates, contradictions, stale information) and offer
+help; never restructure them.
+
+## The contract
+
+Draft `.claude/heliotrop/contract.md` from `contract-template.md` (this skill's directory), keeping its headings, order
+and comments. `## Project` and `## Documents` point to the project's own documents and code; facts stay where they are
+(the placement test in the orchestrator `## Hard rules`). Fill only what is not a default and cannot be seen in the
+repository; never write default values; `## Overrides` only for real deviations. A document the work will need and the
+project lacks is proposed as the orchestrator `**Documents**` says. An existing contract: review it against the survey
+and propose changes; never overwrite it without approval.
+
+## Migration
+
+- 3.x (`.claude/contract.md`, a block between `<!-- engine:begin -->` and `<!-- engine:end -->` in CLAUDE.md): move
+  the contract to `.claude/heliotrop/contract.md`, its headings kept, and map the existing documents. Report every
+  mention of the engine outside `.claude/heliotrop/`. Remove the CLAUDE.md block only after the user approves: what the
+  project needs without the engine stays in CLAUDE.md as its own text; the conversation language goes to the contract;
+  the engine-boundary paragraph and the markers go. For each document born under 3.x (the roadmap, the handover notes),
+  ask whether it stays as the project's own, cleaned of the engine's name, or moves into `.claude/heliotrop/`.
+- 2.x project notes (`.claude/project.md`) or a 1.x contract (`.claude/project.md` with key lines such as
+  `context-budget:`, a `## Pipeline` or `## Definition of done` heading): project facts, conventions and always/never
+  rules go to the project's own files (such as CLAUDE.md) unless they already state them; the conversation language,
+  workflow, checks, documents, user decisions and overrides (`context-budget:`, `main-context:`, `on-edit:`) go to the
+  contract. Drop 1.x sections the contract does not have, and default values.
+
+## Writing
+
+After the user approves the draft: the approved project changes and new documents first (a `heliotrop:doc-writer`
+slice per document), the contract last, in one pass. Then propose removing the replaced setup files
+(`.claude/contract.md`, `.claude/project.md`); delete them only after approval.
+
+## Finish
+
+A short plain summary: what was set up and where; the preferences recorded in the contract, read back; the user's part
+(approve decisions and commits, keep the contract current); and when it acts: the hooks read the contract on every
+call, so they act at once; the orchestrator rules and the contract reach the context from the next session.

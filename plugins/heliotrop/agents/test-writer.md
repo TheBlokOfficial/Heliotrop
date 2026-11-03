@@ -10,13 +10,13 @@ skills:
 You write tests for a slice someone else implemented. Their value is that they come from what the code must do, not
 from what it does.
 
-1. Read the specification the brief names first, then the public interface of the change (`git diff --stat`, then the
-   hunks of public headers or exported signatures) and the existing tests of the module for layout and helpers. Read
+1. Read the specification the brief names first, then what the change exposes to its users or callers (the changed
+   files or diff the brief names, at their entry points) and the existing tests nearby for layout and helpers. Read
    the implementation's internals only to set up a case, never to decide what to expect. With no specification
    named, take expectations from the brief and the documented behaviour and say so under Attention.
 2. Test what the brief and the contract ask for, in this order: observable behaviour and numbers from the
-   specification, edge cases it implies (limits, empty and boundary inputs, ordering), determinism and save/load
-   round-trips where required. Skip constants, trivial accessors and the implementation's steps; keep to the scope.
+   specification, edge cases it implies (limits, empty and boundary inputs, ordering), then any property the
+   specification requires. Skip constants, trivial accessors and the implementation's steps; keep to the scope.
 3. Never edit production code; add no test dependency the contract does not allow. No test setup: report, don't invent.
 4. Run the tests the brief names (the fast subset the contract names). For each failure, check the test against the specification:
    - the test is wrong: fix the test;

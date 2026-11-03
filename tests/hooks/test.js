@@ -28,15 +28,17 @@ const deepDir = path.join(notesDir, 'src', 'deep'); // subdirectory of a project
 const editDir = path.join(W, 'edit'); // contract with an on-edit check
 const CONTRACT_TEXT = '# Project contract\nWe ship on Fridays.\ncontext-budget: 50k\nmain-context: 120k / 180k\n';
 
-function writeContract(dir, text, name) {
-  fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
-  fs.writeFileSync(path.join(dir, '.claude', name || 'contract.md'), text);
+// Writes `text` to `rel` under `dir`: the 4.x contract path unless another one is given.
+function writeContract(dir, text, rel) {
+  const f = path.join(dir, rel || common.CONTRACT);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, text);
 }
 fs.mkdirSync(TMP, { recursive: true });
 fs.mkdirSync(HOME, { recursive: true });
 fs.mkdirSync(bareDir, { recursive: true });
 fs.mkdirSync(deepDir, { recursive: true });
-writeContract(legacyDir, '# Project notes\ncontext-budget: 50k\non-edit: exit 1\n', 'project.md');
+writeContract(legacyDir, '# Project notes\ncontext-budget: 50k\non-edit: exit 1\n', common.LEGACY_NOTES);
 writeContract(plainDir, '# Project contract\n');
 writeContract(notesDir, CONTRACT_TEXT);
 writeContract(editDir, '# Project contract\non-edit: echo {file}; exit 1\n');
@@ -105,7 +107,7 @@ function tests() {
   r = run('archive-transcript.js', { session_id: SID, transcript_path: main, cwd: legacyDir });
   check('legacy project.md: archive silent and copies nothing', silent(r) && !fs.existsSync(path.join(HOME, '.claude', 'heliotrop-archive')), `out='${r.out}'`);
 
-  // Finding the project: nearest directory upwards with .claude/contract.md.
+  // Finding the project: nearest directory upwards with .claude/heliotrop/contract.md (or the 3.x .claude/contract.md).
   check('findProjectDir: from a subdirectory', common.findProjectDir(deepDir) === path.resolve(notesDir), String(common.findProjectDir(deepDir)));
   check('findProjectDir: none gives null', common.findProjectDir(bareDir) === null, String(common.findProjectDir(bareDir)));
   check('findProjectDir: a contract-less project.md is not a contract', common.findProjectDir(legacyDir) === null, String(common.findProjectDir(legacyDir)));
@@ -117,8 +119,9 @@ function tests() {
 
   writeTranscript(main, [entry(usage(DEFAULT_MAIN_NOTICE))]);
   r = run('context-budget.js', base); j = parse(r.out);
-  check('main notice point', j && ctx(j).startsWith(`Main context: ~${K(DEFAULT_MAIN_NOTICE)}`) && /Plan the landing/.test(ctx(j)) &&
-    /\(orchestrator rules, Hard rules\)/.test(ctx(j)) && !/Heliotrop/.test(ctx(j)) && j.systemMessage.startsWith('Main context: '),
+  const hardRules = /orchestrator's `## Hard rules`/;
+  check('main notice point', j && ctx(j).startsWith(`Main context: ~${K(DEFAULT_MAIN_NOTICE)} tokens, notice point (~${K(DEFAULT_MAIN_NOTICE)}) reached`) &&
+    hardRules.test(ctx(j)) && !/Heliotrop/.test(ctx(j)) && j.systemMessage.startsWith('Main context: '),
     `${j && j.systemMessage} [${lens(j)}]`);
   check('main notice texts <= 300 chars', j && ctx(j).length <= 300 && (j.systemMessage || '').length <= 300, lens(j));
   r = run('context-budget.js', base);
@@ -126,16 +129,15 @@ function tests() {
 
   writeTranscript(main, [entry(usage(DEFAULT_MAIN_HARD))]);
   r = run('context-budget.js', base); j = parse(r.out);
-  check('main hard point', j && /^Main context: /.test(ctx(j)) && /hard point/.test(ctx(j)) && /heliotrop:handover/.test(ctx(j)) &&
-    /ask what next/.test(ctx(j)) && /\(orchestrator rules, Hard rules\)/.test(ctx(j)) && /handing over/.test(j.systemMessage),
-    `${j && j.systemMessage} [${lens(j)}]`);
+  check('main hard point', j && ctx(j).startsWith(`Main context: ~${K(DEFAULT_MAIN_HARD)} tokens, hard point (~${K(DEFAULT_MAIN_HARD)}) reached`) &&
+    hardRules.test(ctx(j)) && /handing over/.test(j.systemMessage), `${j && j.systemMessage} [${lens(j)}]`);
 
   // Reminder step: one reminder per further MAIN_REMIND_STEP past the hard point.
   const remind1 = DEFAULT_MAIN_HARD + MAIN_REMIND_STEP;
   writeTranscript(main, [entry(usage(remind1))]);
   r = run('context-budget.js', base); j = parse(r.out);
   check('main first reminder one step past the hard point', j && ctx(j).startsWith(`Main context: ~${K(remind1)}`) &&
-    new RegExp(`past the ~${K(DEFAULT_MAIN_HARD)} hard point`).test(ctx(j)), `${j && j.systemMessage} [${lens(j)}]`);
+    new RegExp(`past the ~${K(DEFAULT_MAIN_HARD)} hard point`).test(ctx(j)) && hardRules.test(ctx(j)), `${j && j.systemMessage} [${lens(j)}]`);
   r = run('context-budget.js', base);
   check('main first reminder not repeated', r.out === '', `out='${r.out}'`);
   writeTranscript(main, [entry(usage(remind1 + MAIN_REMIND_STEP - 1000))]);
@@ -174,23 +176,22 @@ function tests() {
   r = run('context-budget.js', sub); j = parse(r.out);
   const lvl0 = ctx(j);
   check('subagent warning at the default budget',
-    j && lvl0.startsWith(`Context budget: ~${K(warnTokens)} tokens of the ~${K(DEFAULT_BUDGET)}`) && /Plan to finish within the budget/.test(lvl0) &&
-    /`Status: partial` with the remaining steps \(protocol\)\.$/.test(lvl0) && !/Heliotrop/.test(lvl0) && !j.systemMessage, lvl0.slice(0, 90));
+    j && lvl0 === `Context budget: ~${K(warnTokens)} tokens of the ~${K(DEFAULT_BUDGET)} slice budget; plan to finish within it (protocol, Budget).` &&
+    !j.systemMessage, lvl0.slice(0, 90));
   r = run('context-budget.js', sub);
   check('subagent warning once', r.out === '', `out='${r.out}'`);
   const pastTokens = DEFAULT_BUDGET + 1000;
   writeTranscript(agentF, [entry(usage(pastTokens), true)]);
   r = run('context-budget.js', sub); j = parse(r.out);
   const lvl1 = ctx(j);
-  check('subagent budget reached', j && lvl1.startsWith(`Context budget: ~${K(pastTokens)} tokens, past the ~${K(DEFAULT_BUDGET)} slice budget. Wrap up:`) &&
-    /`Status: partial` with the remaining steps; only the build and tests of finished work may still run; if only these remained and they pass, return as usual \(protocol\)\.$/.test(lvl1) &&
-    !/commit/.test(lvl1), lvl1.slice(0, 90));
-  check('subagent level 0 and 1 use the same wording for the rest', /with the remaining steps/.test(lvl0) && /with the remaining steps/.test(lvl1), 'both say "with the remaining steps"');
+  check('subagent budget reached', j &&
+    lvl1 === `Context budget: ~${K(pastTokens)} tokens, past the ~${K(DEFAULT_BUDGET)} slice budget; wrap up and return \`Status: partial\` (protocol, Budget).`,
+    lvl1.slice(0, 90));
   const farTokens = Math.round(DEFAULT_BUDGET * (1 + 2 * REMIND_EVERY + 0.05));
   writeTranscript(agentF, [entry(usage(farTokens), true)]);
   r = run('context-budget.js', sub); j = parse(r.out);
   check('subagent far past the budget: stop', j && ctx(j).startsWith('Context budget: ') &&
-    new RegExp(`far past the ~${K(DEFAULT_BUDGET)} slice budget\\. Stop now and return \`Status: partial\` \\(protocol\\)\\.$`).test(ctx(j)), ctx(j).slice(0, 90));
+    new RegExp(`far past the ~${K(DEFAULT_BUDGET)} slice budget; stop now and return \`Status: partial\` \\(protocol, Budget\\)\\.$`).test(ctx(j)), ctx(j).slice(0, 90));
   // Subagent in a project whose contract overrides the budget (50k).
   const agentG = path.join(W, 'proj', SID, 'subagents', 'agent-def.jsonl');
   writeTranscript(agentG, [entry(usage(45000), true)]);
@@ -230,6 +231,25 @@ function tests() {
   check('contract found from a subdirectory cwd (post-edit)', r.code === 2 && /^On-edit check failed for /.test(r.err), `code=${r.code}`);
   r = run('post-edit.js', { cwd: plainDir, tool_name: 'Write', tool_input: { file_path: edited } });
   check('post-edit without an on-edit line: silent', silent(r), `code=${r.code} err='${r.err}'`);
+  // The path reaches the command as data: `$(...)`, `$HOME` and quotes are neither run nor expanded.
+  const literalDir = path.join(W, 'literal');
+  const received = path.join(literalDir, 'received.txt');
+  writeContract(literalDir, `# Project contract\non-edit: ${process.platform === 'win32'
+    ? 'Set-Content -LiteralPath received.txt -NoNewline -Value {file}'
+    : "printf '%s' {file} > received.txt"}\n`);
+  const tricky = path.join(literalDir, 'a $(echo pwned) $HOME it\'s "q" `b.txt');
+  r = run('post-edit.js', { cwd: literalDir, tool_name: 'Write', tool_input: { file_path: tricky } });
+  const got = fs.existsSync(received) ? fs.readFileSync(received, 'utf8') : null;
+  check('post-edit passes the file path literally (no expansion, no command substitution)', r.code === 0 && got === tricky,
+    `code=${r.code} got=${JSON.stringify(got)} err='${r.err.slice(0, 120)}'`);
+  // The on-edit command's timeout (TIMEOUT_MS in post-edit.js) is below the post-edit hook's timeout in hooks.json.
+  const tm = fs.readFileSync(path.join(HOOKS, 'post-edit.js'), 'utf8').match(/^const TIMEOUT_MS = ([\d\s*]+);/m);
+  const cmdMs = tm ? tm[1].split('*').reduce((p, n) => p * Number(n.trim()), 1) : NaN;
+  const hooksJson = readJson(path.join(HOOKS, 'hooks.json')) || {};
+  const hookSpec = ((hooksJson.hooks && hooksJson.hooks.PostToolUse) || []).flatMap((g) => g.hooks || [])
+    .find((h) => (h.args || []).some((a) => /post-edit\.js$/.test(a)));
+  const hookMs = hookSpec && typeof hookSpec.timeout === 'number' ? hookSpec.timeout * 1000 : NaN;
+  check('post-edit command timeout below the hook timeout', cmdMs > 0 && cmdMs < hookMs, `TIMEOUT_MS=${cmdMs} hook=${hookMs}`);
 
   // archive: with a contract the transcript is copied (home folder is redirected into the fixtures).
   r = run('archive-transcript.js', { session_id: SID, transcript_path: main, cwd: deepDir });
@@ -255,13 +275,50 @@ function tests() {
   check('placeholders replaced by the contract overrides, none left',
     c.includes(expectedLine('50k', '120k', '180k', K(MAIN_REMIND_STEP))) && !c.includes('{{'), JSON.stringify(c.split('\n')[5]));
   check('contract follows the rules under its heading, no init suggestion',
-    c.startsWith('# Orchestrator rules') && /G body\n\n# Project contract \(\.claude\/contract\.md\)\n\n# Project contract\nWe ship on Fridays\./.test(c) &&
-    c.trimEnd().endsWith('main-context: 120k / 180k') && !/\/heliotrop:init|No project notes|earlier engine version/.test(c),
-    JSON.stringify(c.slice(-120)));
+    c.startsWith('# Orchestrator rules') && /G body\n\n# Project contract \(\.claude\/heliotrop\/contract\.md\)\n\n# Project contract\nWe ship on Fridays\./.test(c) &&
+    c.trimEnd().endsWith('main-context: 120k / 180k') && !/\/heliotrop:init|No project notes|earlier engine version/.test(c) &&
+    !parse(r.out).systemMessage, JSON.stringify(c.slice(-120)));
   r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: deepDir }, { CLAUDE_PLUGIN_ROOT: fakeRoot });
   check('contract found from a subdirectory cwd (session-start)', ctx(parse(r.out)) === c, `len=${ctx(parse(r.out)).length}`);
   r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: notesDir }, { CLAUDE_PLUGIN_ROOT: fakeRoot, CLAUDE_PROJECT_DIR: deepDir });
   check('CLAUDE_PROJECT_DIR is walked up as well', ctx(parse(r.out)) === c, `len=${ctx(parse(r.out)).length}`);
+
+  // A 3.x contract (.claude/contract.md) still works, with a migration notice after it, also shown to the user.
+  const migrateLine = 'Contract at the 3.x path .claude/contract.md: run /heliotrop:init to migrate it to .claude/heliotrop/contract.md.';
+  const oldDir = path.join(W, 'old3x');
+  writeContract(oldDir, CONTRACT_TEXT, common.CONTRACT_3X);
+  r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: oldDir }, { CLAUDE_PLUGIN_ROOT: fakeRoot });
+  j = parse(r.out); c = ctx(j);
+  check('3.x contract: read, under its own path, then the migration notice',
+    c.includes(expectedLine('50k', '120k', '180k', K(MAIN_REMIND_STEP))) &&
+    c.includes(`\n\n# Project contract (.claude/contract.md)\n\n${CONTRACT_TEXT.trim()}\n\n${migrateLine}\n`) && c.endsWith(`${migrateLine}\n`) &&
+    j.systemMessage === migrateLine, JSON.stringify(c.slice(-160)));
+  const agentO = path.join(W, 'proj', SID, 'subagents', 'agent-old3x.jsonl');
+  writeTranscript(agentO, [entry(usage(45000), true)]);
+  r = run('context-budget.js', Object.assign({}, sub, { agent_id: 'old3x', cwd: oldDir })); j = parse(r.out);
+  check('3.x contract: context-budget reads its override', j && /~45k tokens of the ~50k/.test(ctx(j)), ctx(j).slice(0, 90));
+
+  // Both contracts present: the 4.x one wins, no migration notice.
+  const bothDir = path.join(W, 'both');
+  writeContract(bothDir, CONTRACT_TEXT);
+  writeContract(bothDir, '# Old contract\ncontext-budget: 10k\n', common.CONTRACT_3X);
+  r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: bothDir }, { CLAUDE_PLUGIN_ROOT: fakeRoot });
+  j = parse(r.out); c = ctx(j);
+  check('both contracts: the 4.x one wins, no migration notice',
+    c.includes('# Project contract (.claude/heliotrop/contract.md)\n\n# Project contract\nWe ship on Fridays.') && !c.includes('# Old contract') &&
+    c.includes(expectedLine('50k', '120k', '180k', K(MAIN_REMIND_STEP))) && !c.includes('/heliotrop:init') && !j.systemMessage,
+    JSON.stringify(c.slice(-120)));
+
+  // A number line that is present but invalid: its default applies, with one warning line each.
+  const badDir = path.join(W, 'badnumbers');
+  writeContract(badDir, '# Project contract\ncontext-budget: lots\nmain-context: 10k\n');
+  r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: badDir }, { CLAUDE_PLUGIN_ROOT: fakeRoot });
+  j = parse(r.out); c = ctx(j);
+  const warnings = ['context-budget: lots', 'main-context: 10k'].map((l) => `Contract line ignored, invalid value (the default applies): ${l}`);
+  check('invalid number lines: defaults apply, one warning each after the contract, also to the user',
+    c.includes(expectedLine(K(DEFAULT_BUDGET), K(DEFAULT_MAIN_NOTICE), K(DEFAULT_MAIN_HARD), K(MAIN_REMIND_STEP))) &&
+    c.endsWith(`main-context: 10k\n\n${warnings.join('\n')}\n`) && j.systemMessage === warnings.join('\n'),
+    JSON.stringify(c.slice(-200)));
 
   // The real orchestrator rules, without CLAUDE_PLUGIN_ROOT (resolved from the hook's own path). Tolerant: the
   // rules may not contain placeholders yet; when they do, the defaults must appear in their place.
@@ -272,7 +329,7 @@ function tests() {
   const realExpected = realRules.split('{{context-budget}}').join(K(DEFAULT_BUDGET)).split('{{main-notice}}').join(K(DEFAULT_MAIN_NOTICE))
     .split('{{main-hard}}').join(K(DEFAULT_MAIN_HARD)).split('{{main-remind}}').join(K(MAIN_REMIND_STEP));
   check('real orchestrator.md: rules with the defaults substituted, then the contract, no placeholder left',
-    r.code === 0 && c.startsWith(realExpected) && !c.includes('{{') && c.includes('\n\n# Project contract (.claude/contract.md)\n\n# Project contract'),
+    r.code === 0 && c.startsWith(realExpected) && !c.includes('{{') && c.includes('\n\n# Project contract (.claude/heliotrop/contract.md)\n\n# Project contract'),
     `placeholders in orchestrator.md: ${hasPlaceholders ? 'yes' : 'not yet'}; len=${c.length}`);
 
   // State files older than 7 days are deleted on SessionStart, with or without a contract.

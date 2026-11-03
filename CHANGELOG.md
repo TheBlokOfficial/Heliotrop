@@ -3,6 +3,58 @@
 <!-- Changes visible to users of the engine, newest version first. Versions before 1.0.0 (the `stack` plugin, 0.1.0 to
 0.8.0) are described in the git log. -->
 
+## 4.0.0 — 2026-11-03
+
+Design: [docs/design/heliotrop-4.0.md](docs/design/heliotrop-4.0.md). The engine imposes the quality of the craft, not
+its kind; the project does not know the engine exists.
+
+### BREAKING
+
+- The contract moves to `.claude/heliotrop/contract.md`, the engine's own committed directory; everything engine-owned
+  lives there and nothing outside it mentions the engine. The hooks still read a 3.x `.claude/contract.md`, and session
+  start then asks to run `/heliotrop:init`, which moves it (headings kept).
+- No CLAUDE.md block: init no longer writes one and, when migrating, removes it only with the user's approval;
+  `skills/init/claude-block-template.md` is removed. Subagents learn the contract path from the `protocol` skill, which carries its own short user-decides list.
+- No imposed documents: the engine requires no document type, set, location, template or section structure, and init
+  no longer proposes `docs/roadmap.md` and `docs/sessions/`. Project documents stay in the project, in its own formats;
+  the contract maps them. A 3.x-born roadmap or session notes stay the project's (cleaned of the engine's name) or move
+  into the engine directory, as the user chooses at migration.
+- The hard rule "Engine structures" is replaced by quality, not kind: documents the engine works through are current,
+  true, free of duplication, understandable without the conversation and updated after the work. The project's format
+  wins over a quality rule, and the engine says so; it never restructures unasked.
+
+### Added
+
+- Contract skeleton: `## Project` (a map of pointers to documents, code and conventions; an entry may point outside
+  files or mark a document read-only for the engine) and `## Language` (conversation language). Parsed keys are
+  unchanged. A placement test decides what is recorded where: project facts in the project, engine-only preferences
+  in the contract, nothing derivable from the repository.
+- Missing documents: a document the work needs is proposed once. Accepted, it is created in the project without the
+  engine's name and mapped; declined, the decline is recorded in the contract with the date and the engine keeps that
+  state in `.claude/heliotrop/state.md`. There `end` updates the `## State of work` section and, where the contract
+  maps no handover notes, `handover` replaces the `## Handover` section; session start reads the next steps from it.
+- Session start warns about a `context-budget:` or `main-context:` line that is present but invalid (the default
+  applies). The orchestrator checks at session start that the contract's mapped paths exist.
+- Visibility: a preference recorded in the contract is read back to the user; end and handover reports list contract
+  changes and give the state and next step, not only a path.
+- Init in an empty or near-empty directory becomes a conversation (what, for whom, the first result, the stack) and
+  helps start the project; it may list duplicates, contradictions and stale information it finds and offer help.
+
+### Changed
+
+- Without a contract the engine stays silent at session start; end and handover point to `/heliotrop:init`, and init
+  runs on a setup intent only.
+- Init, end and handover are headed soft guidance in the orchestrator's style, referring to the orchestrator's headings
+  instead of repeating its rules.
+- Agents and templates lose software-only and git-only assumptions (git diff, public headers, licence comparison,
+  "written before implementation", a mandatory branch line). The `write-doc` templates are optional examples for a new
+  document when the project has no form of its own.
+
+### Fixed
+
+- post-edit passes the edited file's path in the `ON_EDIT_FILE` environment variable instead of interpolating it into
+  the shell command, and the command's timeout is below the hook's.
+
 ## 3.1.0 — 2026-10-31
 
 No design note: the decisions are in [docs/decisions.md](docs/decisions.md).

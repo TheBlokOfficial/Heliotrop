@@ -7,4 +7,4 @@ gets a new entry that names the one it replaces; the old entry gets `Superseded 
 
 - Decision: <what holds from now on>
 - Reason: <why, 1-2 sentences>
-- Source: <link to the note, design or commit where it was taken>
+- Source: <link to where it was taken>

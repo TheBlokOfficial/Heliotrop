@@ -1,5 +1,14 @@
 # Project contract
 
+## Project
+<!-- Map of the project, pointers only: where the project's own documents (conventions, rules, glossary, what never to touch), the code and its entry points are. -->
+Layout, conventions and always/never rules: root `CLAUDE.md`. Engine source: `plugins/heliotrop/`; hook tests:
+`tests/hooks/`; build: `build.ps1` (zip into `build/`).
+
+## Language
+<!-- Conversation language; where the project states the language of its documents, code and commits, if it does. -->
+Root `CLAUDE.md` `## Language` (conversation, documents, code and commits).
+
 ## Workflow
 <!-- How review, tests, verification and commits run here. -->
 Change cycle:
@@ -17,7 +26,7 @@ Change cycle:
 hook changed.
 
 ## Documents
-<!-- Paths of the documents the engine works through: status, decisions, handover notes, roadmap, others. -->
+<!-- The documents the engine works through (state of work, decisions, handover notes, others): path or outside location, purpose, format; "read-only" where the engine only reads. A declined proposal: the document and the date. -->
 - Roadmap (status): `docs/roadmap.md`
 - Decision register: `docs/decisions.md`
 - Handover notes: `docs/sessions/`
@@ -40,8 +49,10 @@ Direction, design decisions, releases and version bumps, commits, push.
 - Every line of `plugins/heliotrop/core/orchestrator.md` costs context in every session of every project: add a line
   only when it pays for itself.
 - One rule, one place: other files refer to it by its heading.
-- Nothing project-specific in the engine; a project's paths, commands and documents belong in its own contract and
-  CLAUDE.md.
+- Nothing project-specific in the engine; a project's paths, commands and documents belong in that project's own files
+  and its contract.
+- This repository is the engine's source: editing `plugins/heliotrop/` and using the engine's name in its files is the
+  normal work here.
 - Versioning: patch for a fix that changes no rule; minor for every change to rules, skills, agents, hooks or the
   contract interface that contracts written for an earlier version of the same major keep working with (a new key or
   heading has a default; a renamed key stays readable under its old name); major only for a redesign of the engine,

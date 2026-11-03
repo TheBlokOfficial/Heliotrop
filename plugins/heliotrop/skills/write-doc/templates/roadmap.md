@@ -1,10 +1,9 @@
 # Roadmap
 
-<!-- The project's status and its owner's command center; the only place for status, other documents link here.
-Written for a reader who does not read the code: plain words, one line per item, details behind a link. Kept short:
-finished items leave, at most one line each under Done; detail moves to the changelog, the decision register or the
-handover notes. Does not belong here: session logs, finished detail, reasoning behind decisions, copies of other
-documents. -->
+<!-- Example form for the state of work: where things stand and what comes next; other documents link here instead
+of repeating it. Plain words, one line per item, details behind a link. Kept short: finished items leave, at most one
+line each under Done, their detail goes where the project keeps it. Does not belong here: session logs, finished
+detail, reasoning behind decisions, copies of other documents. -->
 
 ## Where we are
 

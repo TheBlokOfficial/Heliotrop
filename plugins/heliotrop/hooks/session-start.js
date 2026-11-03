@@ -1,5 +1,7 @@
 // SessionStart: inject the orchestrator rules (with the numbers in effect for the project) and the project contract
-// (.claude/contract.md). No contract: silent, except one line when earlier-version project notes
+// (.claude/heliotrop/contract.md, else the 3.x .claude/contract.md), followed by notices: a 3.x contract asks for
+// migration with /heliotrop:init, and each number line that is present but invalid gets a warning. The notices also go
+// to the user (systemMessage). No contract: silent, except one line when earlier-version project notes
 // (.claude/project.md) are found. Also keeps the context-budget state: after a compaction the main-context notices
 // start again, and state older than STATE_MAX_AGE_MS is deleted.
 'use strict';
@@ -9,6 +11,10 @@ const c = require('./common');
 
 const LEGACY_LINE = 'Project notes from an earlier engine version found (.claude/project.md); the engine is inactive ' +
   'until they are migrated with /heliotrop:init.';
+const slash = (p) => p.split(path.sep).join('/');
+const MIGRATE_LINE = `Contract at the 3.x path ${slash(c.CONTRACT_3X)}: run /heliotrop:init to migrate it to ` +
+  `${slash(c.CONTRACT)}.`;
+const invalidLine = (line) => `Contract line ignored, invalid value (the default applies): ${line}`;
 
 function cleanState(input) {
   let names = [];
@@ -27,10 +33,10 @@ function cleanState(input) {
   try { fs.writeFileSync(sf, JSON.stringify({ level: -1 })); } catch (e) { /* */ }
 }
 
-function emit(context) {
-  process.stdout.write(JSON.stringify({
-    hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context },
-  }));
+function emit(context, user) {
+  const out = { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context } };
+  if (user) out.systemMessage = user;
+  process.stdout.write(JSON.stringify(out));
 }
 
 function main() {
@@ -57,7 +63,10 @@ function main() {
   };
   for (const key of Object.keys(values)) rules = rules.split(`{{${key}}}`).join(values[key]);
 
-  emit(`${rules.trimEnd()}\n\n# Project contract (.claude/contract.md)\n\n${contract.trim()}\n`);
+  const file = c.contractFile(projectDir);
+  const notices = (file === c.CONTRACT_3X ? [MIGRATE_LINE] : []).concat(c.invalidNumberLines(contract).map(invalidLine));
+  const tail = notices.length ? `\n${notices.join('\n')}\n` : '';
+  emit(`${rules.trimEnd()}\n\n# Project contract (${slash(file)})\n\n${contract.trim()}\n${tail}`, notices.join('\n'));
 }
 
 main();

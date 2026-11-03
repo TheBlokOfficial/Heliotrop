@@ -5,6 +5,57 @@
 that names the one it replaces; the old entry gets `Superseded by: <date> <title>`. Entries before 2026-10-30 were
 reconstructed from commit messages; their source is the commit. -->
 
+## 2026-11-03: The engine stays out of the project
+
+- Decision: everything engine-owned lives in `.claude/heliotrop/` (the contract, other engine files only when needed),
+  committed as a whole; volatile state stays in the OS temp directory. Nothing outside it mentions the engine or
+  depends on it: no CLAUDE.md block, no README section, no engine-format documents; the engine directory may
+  reference the project, never the reverse. Claude Code's `.claude/settings.json` is tool configuration, not a leak.
+  Uninstall test: after deleting the directory, nothing outside mentions the engine, nothing breaks, and every project
+  document is correct as of its last update. Subagents learn the contract path from the `protocol` skill, which
+  carries its own short user-decides list; there is no CLAUDE.md channel and no SubagentStart hook. Major version
+  4.0.0.
+- Reason: 3.x leaked into user projects (the CLAUDE.md block, a proposed document set, imposed templates, the
+  "Engine structures" rule), and the projects came to depend on the engine's conventions.
+- Source: user decision, 2026-11-03 (model in [design/heliotrop-4.0.md](design/heliotrop-4.0.md))
+- Supersedes: 2026-10-30 CLAUDE.md block and a text-only engine boundary
+
+## 2026-11-03: Contract in the engine directory, mapping the project
+
+- Decision: the contract is `.claude/heliotrop/contract.md`; its presence (or a 3.x `.claude/contract.md`, read until
+  `/heliotrop:init` migrates it, with a session-start line asking to) is the guard. Without a contract the engine
+  stays silent at session start, end and handover point to `/heliotrop:init`, and init runs on a setup intent only.
+  The skeleton adds `## Project` (a map: where each document lives, what it is for, its format, where the code is when
+  not obvious; entries may point outside files or mark a document read-only) and `## Language` to Workflow, Checks,
+  Documents, User decisions, Overrides and Notes; parsed keys are unchanged. Placement test: a fact true without the
+  engine lives in the project and the contract only points to it; a fact meaningful only to work with the engine lives
+  in the contract; a fact derivable from the repository is not recorded. Session start warns about a number line that
+  is present but invalid; the orchestrator, not a hook, checks that mapped paths exist.
+- Reason: the contract is the engine's file and belongs in the engine's directory; pointers instead of copies keep
+  project facts in one place.
+- Source: user decision, 2026-11-03 (model in [design/heliotrop-4.0.md](design/heliotrop-4.0.md))
+- Supersedes in part: 2026-10-30 Guard by contract presence (the path and the silent end and handover); 2026-10-30
+  Contract with an engine-owned skeleton (the path and the headings)
+
+## 2026-11-03: Quality, not kind: no imposed documents
+
+- Decision: the engine requires no document type, set, location, template or section structure. Documents it works
+  through are current, true, free of duplication, understandable without the conversation and updated after the work;
+  it applies these rules to what it writes, reports problems in what it reads and never restructures unasked. Where
+  the project's format conflicts with a quality rule, the project's format wins and the engine says so. The `write-doc`
+  templates are optional examples. A missing document the work needs is proposed once: accepted, it is created in the
+  project without the engine's name and mapped; declined, the decline is recorded in the contract with the date and
+  the engine keeps that state in `.claude/heliotrop/state.md`. A preference recorded in the contract is read back to
+  the user; end and handover reports list contract changes and give the state and next step. Agents and templates
+  lose software-only and git-only assumptions.
+- Reason: the frame the engine imposes is the quality of the craft; its own document structures made projects depend
+  on it.
+- Source: user decision, 2026-11-03 (model in [design/heliotrop-4.0.md](design/heliotrop-4.0.md))
+- Supersedes: 2026-10-31 Quality floor withdrawn, engine structures rule instead; 2026-10-30 Init proposes the
+  standard document set; 2026-10-30 The engine points the user to the roadmap
+- Supersedes in part: 2026-10-30 Handover note replaces session files (the default path); 2026-10-30 Roadmap as the
+  user's command center (the default path and the roadmap as the required status document)
+
 ## 2026-10-31: Quality floor withdrawn, engine structures rule instead
 
 - Decision: the 3.0 quality floor (mandatory verification, review and tests, the contract `## Quality`) is withdrawn.
@@ -17,6 +68,7 @@ reconstructed from commit messages; their source is the commit. -->
 - Source: [CHANGELOG](../CHANGELOG.md), 3.1.0
 - Supersedes: 2026-10-30 Quality floor as a hard rule
 - Supersedes in part: 2026-10-30 Contract with an engine-owned skeleton (the heading Quality)
+- Superseded by: 2026-11-03 Quality, not kind: no imposed documents
 
 ## 2026-10-30: 3.0 is built without a design note
 
@@ -36,6 +88,7 @@ reconstructed from commit messages; their source is the commit. -->
   decisions accumulate.
 - Source: [CHANGELOG](../CHANGELOG.md), 3.0.0
 - Supersedes in part: 2026-10-30 Init orients and asks (documents only for a real gap)
+- Superseded by: 2026-11-03 Quality, not kind: no imposed documents
 
 ## 2026-10-30: Removed in 3.0: guide, prompt-cache notice, two-writers rule
 
@@ -71,6 +124,7 @@ reconstructed from commit messages; their source is the commit. -->
   Explore and Plan agents, so project facts every agent needs belong there. A blocking hook was not adopted.
 - Source: user decision, 2026-10-30
 - Supersedes in part: 2026-10-30 Init orients and asks (the pointer line in CLAUDE.md)
+- Superseded by: 2026-11-03 The engine stays out of the project
 
 ## 2026-10-30: Quality floor as a hard rule
 
@@ -97,6 +151,8 @@ reconstructed from commit messages; their source is the commit. -->
   legacy line keeps 2.x projects from going silent without a trace.
 - Source: [CHANGELOG](../CHANGELOG.md), 3.0.0
 - Supersedes: 2026-10-30 The core loads in every session
+- Superseded in part by: 2026-11-03 Contract in the engine directory, mapping the project (the path and the silent end
+  and handover)
 
 ## 2026-10-30: Contract with an engine-owned skeleton
 
@@ -111,6 +167,7 @@ reconstructed from commit messages; their source is the commit. -->
 - Source: [CHANGELOG](../CHANGELOG.md), 3.0.0
 - Supersedes: 2026-10-30 Project notes replace the contract
 - Superseded in part by: 2026-10-31 Quality floor withdrawn, engine structures rule instead (the heading Quality)
+- Superseded in part by: 2026-11-03 Contract in the engine directory, mapping the project (the path and the headings)
 
 ## 2026-10-30: Hard rules only where they prevent real harm
 
@@ -167,6 +224,7 @@ reconstructed from commit messages; their source is the commit. -->
 - Reason: a file created at the start and kept up to date through the session cost turns in every session, while
   only a session that ends by handing over needs a written record.
 - Source: [design/heliotrop-2.0.md](design/heliotrop-2.0.md), sections Removed concepts and Skills
+- Superseded in part by: 2026-11-03 Quality, not kind: no imposed documents (the default path)
 
 ## 2026-10-30: The core loads in every session
 
@@ -196,6 +254,7 @@ reconstructed from commit messages; their source is the commit. -->
   lectured.
 - Source: [sessions/2026-10-30-command-center.md](sessions/2026-10-30-command-center.md)
 - Superseded in part by: 2026-10-30 Removed in 3.0: guide, prompt-cache notice, two-writers rule (the guide)
+- Superseded by: 2026-11-03 Quality, not kind: no imposed documents
 
 ## 2026-10-30: Engine versioning: minor by default, major only for a redesign
 
@@ -217,6 +276,8 @@ reconstructed from commit messages; their source is the commit. -->
 - Reason: the user works from one status document, and a backlog that deletes finished items never shows the whole
   plan.
 - Source: [design/heliotrop-1.1.md](design/heliotrop-1.1.md), section 1
+- Superseded in part by: 2026-11-03 Quality, not kind: no imposed documents (the default path and the roadmap as the
+  required status document)
 
 ## 2026-10-30: Language of user documents
 
