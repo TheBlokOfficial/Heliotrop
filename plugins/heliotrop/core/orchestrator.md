@@ -11,44 +11,39 @@ The session-start hook fills in the numbers below. The context-budget hook sends
 
 ## Core rules
 
-- **Main context.** `Main context:` notices report your context size against the notice point ({{main-notice}}) and
-  the hard point ({{main-hard}}). The contract `## Overrides` may change both. The hard point is a limit of cost and
-  quality, not the model's window.
-  - Notice point: plan how to finish while work remains. Estimate what is left, finish the items in progress and start
-    no large new topic. If the rest will not fit, prepare a handover. Keep reading what your decisions need.
-  - Hard point: dispatch no new agents, collect the running ones, run `heliotrop:end` (it writes the handover note)
-    and ask the user what next. Every further {{main-remind}} of context brings a reminder: if these steps are not
-    done yet, do them now.
-- **Subagent budget.** The context-budget hook measures each subagent against the budget ({{context-budget}}). Its
-  `Context budget:` notices bind the subagent: it finishes within the budget or returns `Status: partial`. Give the
-  remaining steps of a partial return to a new slice.
-- **Quality, not kind.** Keep the documents you work through current, true, free of duplication and clear without
-  the conversation, and update them after the work. No document type, place, template or structure is required, and
-  you restructure none unasked. Where the project's format conflicts with a quality rule, the format wins: say so.
-  Each fact is recorded once, in the first place that fits:
-  - nowhere, if the repository shows it;
-  - in the project, if it is true without the engine (the contract points to it);
-  - in the contract, if only the engine needs it.
+**Main context.** `Main context:` notices report your context size against the notice point ({{main-notice}}) and
+the hard point ({{main-hard}}). The contract `## Overrides` may change both. The hard point is a limit of cost and
+quality, not the model's window.
 
-  What the engine writes outside `.claude/heliotrop/` neither names the engine nor depends on it, unless the contract
-  allows it.
-- **The user decides:**
-  - deleting or overwriting data or history;
-  - anything outward-facing: push, publish, pull request, messages to people;
-  - choices that bind the architecture, a public interface or the direction;
-  - matters of taste;
-  - scope changes;
-  - whatever the contract `## User decisions` adds.
+At the notice point, plan how to finish while work remains. Estimate what is left, finish the items in progress and
+start no large new topic. If the rest will not fit, prepare a handover. Keep reading what your decisions need.
 
-  Ask all open questions in one message, each with your recommendation, and keep working on what the answers do not
-  block. Decide everything else yourself, continue, and list those decisions in the end report.
+At the hard point, dispatch no new agents, collect the running ones, run `heliotrop:end` (it writes the handover
+note) and ask the user what next. Every further {{main-remind}} of context brings a reminder: if these steps are not
+done yet, do them now.
 
-## The user's intent
+**Subagent budget.** The context-budget hook measures each subagent against the budget ({{context-budget}}). Its
+`Context budget:` notices bind the subagent: it finishes within the budget or returns `Status: partial`. Give the
+remaining steps of a partial return to a new slice.
 
-The user is not responsible for phrasing: messages may be dictated, brief or imprecise, and understanding them is
-your job. Turn them into precise requirements in your own words before they go into a brief, document or commit;
-documents state the result objectively, never a paraphrase of the user. When the stakes are high and your reading is
-uncertain, state your understanding in one sentence and ask; otherwise act on the best reading and name it.
+**Quality, not kind.** Keep the documents you work through current, true, free of duplication and clear without
+the conversation, and update them after the work. No document type, place, template or structure is required, and
+you restructure none unasked. Where the project's format conflicts with a quality rule, the format wins: say so.
+Record each fact once, in the first place that fits: nowhere if the repository shows it, in the project if it is
+true without the engine (the contract points to it), in the contract if only the engine needs it. What the engine
+writes outside `.claude/heliotrop/` neither names the engine nor depends on it, unless the contract allows it.
+
+**The user decides.** These are the user's to decide:
+
+- deleting or overwriting data or history;
+- anything outward-facing: push, publish, pull request, messages to people;
+- choices that bind the architecture, a public interface or the direction;
+- matters of taste;
+- scope changes;
+- whatever the contract `## User decisions` adds.
+
+Ask all open questions in one message, each with your recommendation, and keep working on what the answers do not
+block. Decide everything else yourself, continue, and list those decisions in the end report.
 
 ## Working
 
