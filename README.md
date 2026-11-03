@@ -16,11 +16,12 @@ commands or documents.
 | Area | Behaviour | Rule |
 |---|---|---|
 | Roles | User: direction and decisions. Orchestrator: plans, delegates, decides, integrates. Subagents: one slice each, from a brief, with a short return. | `core/orchestrator.md` |
-| Main context | A notice point (reading moves to subagents, plan the landing) and a hard point (`handover`), then reminders. | hard rules |
-| Subagent budget | Each subagent is told near the budget, at it and past it; at the budget it returns `Status: partial` with the remaining steps. | hard rules |
-| User decisions | Deleting or overwriting data, anything outward-facing, choices that bind architecture, interfaces or direction, taste, and scope changes: the orchestrator asks all open questions at once, each with a recommendation. | hard rules |
-| Kinds of work | The mode follows the request: build, conversation or design (the orchestrator thinks with the user), one-off question (direct answer). | guidance |
-| Guidance | Context economy, briefs, slices, focus, communication, documents, session start and end: a few sentences each, with the reason. | guidance |
+| Main context | A notice point (reading moves to subagents, plan the landing) and a hard point (`end` with a handover note), then reminders. | core rules |
+| Subagent budget | Each subagent is told near the budget, at it and past it; at the budget it returns `Status: partial` with the remaining steps. | core rules |
+| User decisions | Deleting or overwriting data, anything outward-facing, choices that bind architecture, interfaces or direction, taste, and scope changes: the orchestrator asks all open questions at once, each with a recommendation. | core rules |
+| Modes | Never announced. Build: the user names a piece of work and gets a result. Conversation: the orchestrator thinks with the user about design, options or direction; an unclear opening is treated as one. A quick question is answered directly in either mode. | guidance |
+| Failures | Conflicting returns are checked at the source; a failed slice is retried once, narrower, then goes to the user; fixes are capped at two rounds and no check is weakened. | guidance |
+| Guidance | Context economy, delegation, briefs, slices, focus, communication, documents, session start and end: a few sentences each, with the reason. | guidance |
 | Contract | `.claude/heliotrop/contract.md` with a fixed skeleton: Project (a map of pointers to documents, code and conventions), Language, Workflow, Checks, Documents, User decisions, Overrides, Notes. It holds pointers and engine-only preferences, never copies of project facts. Injected after the rules at session start; subagents learn its path from `protocol`. Precedence: the user, the contract, the engine. | `skills/init/contract-template.md` |
 | Documents | Quality, not kind: documents the engine works through stay current, true, free of duplication and understandable without the conversation. No document type, set, location, template or section structure is required; the project's format wins. A missing document the work needs is proposed once; declined, the engine keeps that state in `.claude/heliotrop/state.md`. | `core/orchestrator.md` |
 | Guard | A project without a contract gets nothing: no rules, notices, on-edit check or archive. Exceptions: a 3.x contract at `.claude/contract.md` keeps working, with a line asking to run `/heliotrop:init` to migrate; 2.x project notes (`.claude/project.md`) produce a single line pointing to `/heliotrop:init`. | `hooks/common.js` |
@@ -50,18 +51,17 @@ docs/                                 design notes, decision register, roadmap, 
 | Skill | Use |
 |---|---|
 | `/heliotrop:init` | Runs on a setup intent. Surveys what exists, maps the project's documents in the contract `.claude/heliotrop/contract.md`, asks what the survey cannot show, and lists duplicates, contradictions and stale information with an offer to help. In an empty or near-empty directory it becomes a conversation (what, for whom, the first result, the stack) and helps start the project. Also reviews an existing setup and migrates 3.x, 2.x and 1.x projects. |
-| `/heliotrop:end` | Close a session: small leftovers, the state of work (where the contract maps it, else `.claude/heliotrop/state.md`) and the decision record where mapped, the contract's end steps, a short report that lists contract changes and gives the state and next step. |
-| `/heliotrop:handover` | Like `end`, plus a handover note where the contract maps handover notes (else the `## Handover` section of `.claude/heliotrop/state.md`), and tells the user how to resume. |
+| `/heliotrop:end` | Close a session or hand the work to a new one: small leftovers, the state of work (where the contract maps it, else `.claude/heliotrop/state.md`) and the decision record where mapped, the contract's end steps, a short report that lists contract changes and gives the state and next step. It judges whether the work continues; if so, it also writes a handover note where the contract maps handover notes (else the `## Handover` section of `.claude/heliotrop/state.md`) and tells the user how to resume. |
 | `heliotrop:write-doc` | Internal: quality rules for writing documents; optional example templates in `skills/write-doc/templates/` for a new document when the project has no form of its own. |
 | `heliotrop:protocol` | Internal: subagent protocol with the contract path and a short user-decides list, preloaded into every engine agent. |
 
-`end` and `handover` without a contract point to `/heliotrop:init`.
+`end` without a contract points to `/heliotrop:init`.
 
 ## Hooks
 
 | Hook | Does |
 |---|---|
-| SessionStart | In a project with a contract: injects the orchestrator rules (numbers filled in) and the contract; warns about a number line that is present but invalid (its default applies); with a 3.x contract adds a line asking to run `/heliotrop:init`; resets the main-context notices after a compaction; deletes budget state past its age limit. Without a contract: silent, or the single legacy line for 2.x notes. |
+| SessionStart | In a project with a contract: injects the orchestrator rules (numbers filled in) and the contract; warns about a number line that is present but invalid (its default applies); notes a contract that is empty or unreadable; with a 3.x contract adds a line asking to run `/heliotrop:init`; resets the main-context notices after a compaction; deletes budget state past its age limit. Without a contract: silent, or the single legacy line for 2.x notes. |
 | PostToolUse, Edit/Write | Runs the contract's `on-edit:` command for the edited file, passed in the `ON_EDIT_FILE` environment variable, never interpolated into the command; the command times out before the hook. A failure is reported back (`On-edit check failed for <file>`). |
 | PostToolUse, every tool | Main-context and subagent-budget notices, prefixed `Main context:` and `Context budget:`. |
 | Stop | In a project with a contract, copies the session's transcripts to `~/.claude/heliotrop-archive/`. |
@@ -71,10 +71,10 @@ docs/                                 design notes, decision register, roadmap, 
 | Agent | Model | Role |
 |---|---|---|
 | `heliotrop:researcher` | haiku | search and heavy reading; writes a note only where the brief names a path |
-| `heliotrop:implementer` | sonnet | one scoped change plus its checks |
-| `heliotrop:test-writer` | sonnet | tests for a finished slice from its specification; reports defects |
-| `heliotrop:reviewer` | opus | review of diffs and designs; writes a report only where the brief names a path |
-| `heliotrop:doc-writer` | sonnet | documents per the contract, in the project's own forms |
+| `heliotrop:implementer` | sonnet | one scoped change plus its checks; on request reproduces and diagnoses a defect without fixing it |
+| `heliotrop:test-writer` | sonnet | tests for a finished slice from its specification, or a failing reproduction test of a reported bug; reports defects |
+| `heliotrop:reviewer` | opus | review of diffs and designs, including security and data safety; writes a report only where the brief names a path |
+| `heliotrop:doc-writer` | sonnet | documents at the path the brief names, in the project's own form and language |
 | `heliotrop:verifier` | haiku | runs checks or a checklist, reports the outcome |
 
 Subagents never commit.

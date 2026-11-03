@@ -7,7 +7,7 @@ description: Set the engine up in a project, migrate an earlier setup (3.x, 2.x,
 
 Orient in the project the way a new colleague would: look first, then talk. You plan and ask; the reading runs in one
 `heliotrop:researcher` slice. The engine's files go in `.claude/heliotrop/`; the project's files change only where the
-user approves (orchestrator `## Hard rules`, Quality, not kind). Nothing is written until the user approves the whole
+user approves (orchestrator `## Core rules`, Quality, not kind). Nothing is written until the user approves the whole
 draft, and the contract is written last.
 
 ## Survey
@@ -39,7 +39,7 @@ help; never restructure them.
 
 Draft `.claude/heliotrop/contract.md` from `contract-template.md` (this skill's directory), keeping its headings, order
 and comments. `## Project` and `## Documents` point to the project's own documents and code; facts stay where they are
-(the placement test in the orchestrator `## Hard rules`). Fill only what is not a default and cannot be seen in the
+(the placement test in the orchestrator `## Core rules`). Fill only what is not a default and cannot be seen in the
 repository; never write default values; `## Overrides` only for real deviations. A document the work will need and the
 project lacks is proposed as the orchestrator `**Documents**` says. An existing contract: review it against the survey
 and propose changes; never overwrite it without approval.

@@ -119,7 +119,7 @@ function tests() {
 
   writeTranscript(main, [entry(usage(DEFAULT_MAIN_NOTICE))]);
   r = run('context-budget.js', base); j = parse(r.out);
-  const hardRules = /orchestrator's `## Hard rules`/;
+  const hardRules = /orchestrator's `## Core rules`/;
   check('main notice point', j && ctx(j).startsWith(`Main context: ~${K(DEFAULT_MAIN_NOTICE)} tokens, notice point (~${K(DEFAULT_MAIN_NOTICE)}) reached`) &&
     hardRules.test(ctx(j)) && !/Heliotrop/.test(ctx(j)) && j.systemMessage.startsWith('Main context: '),
     `${j && j.systemMessage} [${lens(j)}]`);
@@ -261,7 +261,7 @@ function tests() {
   fs.mkdirSync(path.join(fakeRoot, 'core'), { recursive: true });
   const rulesFixture = [
     '# Orchestrator rules', '', 'Intro.', '',
-    '## Hard rules', 'Budget {{context-budget}}; notice {{main-notice}}; hard {{main-hard}}; step {{main-remind}}; again {{context-budget}}.', '',
+    '## Core rules', 'Budget {{context-budget}}; notice {{main-notice}}; hard {{main-hard}}; step {{main-remind}}; again {{context-budget}}.', '',
     '## Guidance', 'G body', ''].join('\n');
   fs.writeFileSync(path.join(fakeRoot, 'core', 'orchestrator.md'), rulesFixture);
   const expectedLine = (b, n, h, s) => `Budget ${b}; notice ${n}; hard ${h}; step ${s}; again ${b}.`;
@@ -319,6 +319,18 @@ function tests() {
     c.includes(expectedLine(K(DEFAULT_BUDGET), K(DEFAULT_MAIN_NOTICE), K(DEFAULT_MAIN_HARD), K(MAIN_REMIND_STEP))) &&
     c.endsWith(`main-context: 10k\n\n${warnings.join('\n')}\n`) && j.systemMessage === warnings.join('\n'),
     JSON.stringify(c.slice(-200)));
+
+  // An empty (whitespace only) contract: the rules are still injected, one notice line follows, also shown to the user.
+  const emptyDir = path.join(W, 'emptycontract');
+  writeContract(emptyDir, ' \n\n');
+  const emptyNotice = 'Contract .claude/heliotrop/contract.md is empty or unreadable: the engine runs on its defaults; run ' +
+    '/heliotrop:init to review it.';
+  r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: emptyDir }, { CLAUDE_PLUGIN_ROOT: fakeRoot });
+  j = parse(r.out); c = ctx(j);
+  check('empty contract: rules still injected with the defaults, one notice line after, also to the user, <= 300 chars',
+    c.includes(expectedLine(K(DEFAULT_BUDGET), K(DEFAULT_MAIN_NOTICE), K(DEFAULT_MAIN_HARD), K(MAIN_REMIND_STEP))) &&
+    c.endsWith(`# Project contract (.claude/heliotrop/contract.md)\n\n\n\n${emptyNotice}\n`) && j.systemMessage === emptyNotice &&
+    emptyNotice.length <= 300, JSON.stringify(c.slice(-200)));
 
   // The real orchestrator rules, without CLAUDE_PLUGIN_ROOT (resolved from the hook's own path). Tolerant: the
   // rules may not contain placeholders yet; when they do, the defaults must appear in their place.

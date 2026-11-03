@@ -1,6 +1,6 @@
 ---
 name: doc-writer
-description: Writes and updates project documents at the path the brief names, following the contract, the project's own forms and the language rule (`write-doc` `## Language`), from the contract, decisions or research the brief points to. Use for specifications, decision records, guides, READMEs, changelogs and status documents.
+description: Writes and updates project documents at the path the brief names, in the project's own form and language, from the sources the brief points to. Use for specifications, decision records, guides, READMEs, changelogs and status documents.
 tools: Read, Write, Edit, Grep, Glob
 model: sonnet
 skills:

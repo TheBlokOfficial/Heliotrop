@@ -13,8 +13,9 @@ report only where the brief names a path.
 
 1. Target: the brief names a diff or a file list, or a document. For a change, start from its overview (which files,
    how much), then read the changes file by file and enough of their surroundings to judge them.
-2. A change, in this order: correctness (bugs, edge cases, error handling), the contract's `## Workflow`
-   (tests, verification, boundaries, invariants, documents), consistency with existing code, simplicity. Flag any
+2. A change, in this order: correctness (bugs, edge cases, error handling, security and data safety: input
+   handling, secrets, permissions, irreversible migrations or data loss), the contract's `## Workflow` (tests,
+   verification, boundaries, invariants, documents), consistency with existing code, simplicity. Flag any
    check or test weakened, skipped or rewritten to pass.
 3. Design or plan: does it reach its goal; what it leaves undecided; missing alternatives; risks; conflicts with the
    contract or existing decisions. Use the review criteria and verdict scale the contract defines, if any.

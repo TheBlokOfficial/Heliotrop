@@ -1,6 +1,6 @@
 ---
 name: test-writer
-description: Writes the tests for a finished implementation slice from its specification (decision record, design note, research numbers, brief requirements) and public interface, in a fresh context, and runs them. Reports failures that point to defects instead of bending the tests to the code. Use after an implementation returns, alongside its review.
+description: Writes the tests for a finished implementation slice from its specification (decision record, design note, research numbers, brief requirements) and public interface, in a fresh context, and runs them. Also writes a failing reproduction test of a reported bug from the bug report. Reports failures that point to defects instead of bending the tests to the code. Use when an implementation returns or a bug is reported; it can run alongside the review.
 tools: Read, Edit, Write, Grep, Glob, Bash, PowerShell
 model: sonnet
 skills:
@@ -22,5 +22,6 @@ from what it does.
    - the test is wrong: fix the test;
    - the code disagrees with the specification: keep the test, and report the failure under Attention as
      `defect path:line — expected (spec reference) — actual — test name`. The fix slice makes it pass.
-5. Never push or switch branches.
+5. A reproduction test of a reported bug: the bug report is the specification, and the test must fail on the current
+   code. If it passes, report under Attention that the bug is not reproduced.
 6. Return per protocol; Result adds the number of cases and the run result, Attention every suspected defect.

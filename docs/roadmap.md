@@ -1,7 +1,7 @@
 # Roadmapa
 
 <!-- Centrum dowodzenia projektu: stan, co czeka na decyzję, etapy z krokami, pomysły na później, znane problemy.
-Pisana po polsku (reguła językowa w `CLAUDE.md`). Aktualizują ją `end` i `handover` (krok 2 skilla `end`): zrobiony krok jest
+Pisana po polsku (reguła językowa w `CLAUDE.md`). Aktualizuje ją `end` (sekcja „State of work” skilla): zrobiony krok jest
 odhaczany, nie usuwany; zakończony etap zwija się do jednej linii. -->
 
 ## Gdzie jesteśmy
@@ -10,12 +10,15 @@ Wersje do 3.1 są gotowe. Wersja 4.0 jest gotowa ([notatka projektowa](design/he
 do projektu. Wszystko, co należy do silnika, leży w `.claude/heliotrop/` (kontrakt `contract.md`); bez bloku w
 `CLAUDE.md` i bez narzucanych dokumentów. Silnik wymaga jakości dokumentów, nie ich rodzaju: dokumenty projektu
 zostają w projekcie, w jego formatach, a kontrakt tylko na nie wskazuje. Projekty 3.x działają dalej, dopóki
-`/heliotrop:init` ich nie zmigruje. Następny krok: obserwacja w prawdziwych projektach, w tym migracja z 3.x.
+`/heliotrop:init` ich nie zmigruje. Wersja 4.1 jest gotowa ([rejestr](decisions.md)): sekcja `Core rules` zamiast
+`Hard rules`, tryby pracy (Build, Conversation) zamiast „rodzajów pracy”, `handover` scalony z `end`, obsługa
+awarii w regułach orkiestratora i protokole. Następny krok: obserwacja w prawdziwych projektach, w tym migracja z 3.x.
 
 ## Czeka na Ciebie
 
-- Obserwacja wersji 4.0 w realnych sesjach i uwagi do 4.1.
-- Przeinstalowanie wtyczki z wersji 4.0 (README).
+- Obserwacja wersji 4.1 w realnych sesjach i uwagi do kolejnej.
+- Przeinstalowanie wtyczki z wersji 4.1 (README). Komenda `/heliotrop:handover` nie istnieje; przekazanie robi
+  `/heliotrop:end`.
 
 ## Etapy
 
@@ -34,6 +37,8 @@ zostają w projekcie, w jego formatach, a kontrakt tylko na nie wskazuje. Projek
 ### ✓ Heliotrop 3.1: struktury silnika zamiast poprzeczki jakości, gotowe 2026-10-31 ([rejestr](decisions.md))
 
 ### ✓ Heliotrop 4.0: silnik poza projektem, gotowe 2026-11-03 ([notatka projektowa](design/heliotrop-4.0.md))
+
+### ✓ Heliotrop 4.1: Core rules, tryby pracy, jedno `end`, obsługa awarii, gotowe 2026-11-03 ([rejestr](decisions.md))
 
 ### Wdrożenie
 

@@ -1,9 +1,50 @@
 # Decisions
 
-<!-- Decision register: one entry per lasting decision (one that binds later sessions), newest first. The `end` and
-`handover` skills add the lasting decisions of a session. A changed decision gets a new entry
+<!-- Decision register: one entry per lasting decision (one that binds later sessions), newest first. The `end` skill
+adds the lasting decisions of a session. A changed decision gets a new entry
 that names the one it replaces; the old entry gets `Superseded by: <date> <title>`. Entries before 2026-10-30 were
 reconstructed from commit messages; their source is the commit. -->
+
+## 2026-11-03: Core rules and modes in the orchestrator
+
+- Decision: the section `## Hard rules` is `## Core rules`; the intro states that the core rules always apply and all
+  else is guidance. `Kinds of work` is replaced by `Modes` (Build, Conversation), written as guidance: the opening
+  suggests the mode, an unclear opening is treated as a conversation, the mode changes when the work does, and the
+  user is never told which mode is in use. A quick question is answered in either mode and is not a mode; Focus no
+  longer defers small questions to the end. The section is not called "Workflow", which is a contract heading. The
+  section's sentences are written for unambiguous parsing (lists, the fact-placement test as an ordered list), and a
+  short paragraph says where the numbers, notices and `heliotrop:` names come from. Minor version
+  4.1.0.
+- Reason: "hard" was overloaded with the main-context hard point, and part of the section is principle, not a hard
+  limit; a quick question is a case of either mode, not a third.
+- Source: user decision, 2026-11-03
+
+## 2026-11-03: One closing skill: `end` absorbs `handover`
+
+- Decision: `heliotrop:handover` is merged into `heliotrop:end`, and `/heliotrop:handover` is removed with no alias.
+  `end` judges whether the work continues (something left, the main-context hard point, the user carrying on in a new
+  session) and then writes the handover note and says how to resume. The main-context hard point runs `end`. A new
+  topic moving to its own session does not run `end`; Focus parks it.
+- Reason: two commands made the user choose up front whether a session is a handover.
+- Source: user decision, 2026-11-03
+- Supersedes in part: 2026-10-30 Handover note replaces session files (only `handover` writes a note)
+
+## 2026-11-03: Failure handling and a slimmer agent protocol
+
+- Decision: the orchestrator handles failure cases by rule. Conflicting returns: trust neither, check the source, ask
+  the user if it stays open. A slice that errors, returns nothing usable or does not come back: stop it if possible,
+  retry once with a narrower brief, then the user. Fixes are capped at two rounds, a check is never weakened, a
+  failure that predates the work is reported, not fixed. Two slices sharing a file: finish the one in flight, run the
+  other on its result, the review covers the file. Without a contract `## Workflow`, a non-trivial change gets a review
+  and the project's checks. `protocol`: the same check failing twice for the same cause means `Status: blocked`; changing
+  a file outside the brief's goal, or one another slice may be working on, means `blocked`; edits are targeted and never rewrite a whole file the agent did not create;
+  "never commit, push or switch branches" stands in one place. Session start notices a contract that is empty or
+  unreadable. The agent roster stays as it is (no new agent, no merge); the implementer may reproduce and diagnose a
+  defect without fixing it, the test-writer may write a failing reproduction test of a reported bug, the reviewer also
+  checks security and data safety.
+- Reason: without a rule each of these cases is improvised, and an unhandled failure costs more than the sentence that
+  covers it.
+- Source: user decision, 2026-11-03
 
 ## 2026-11-03: The engine stays out of the project
 
@@ -224,7 +265,8 @@ reconstructed from commit messages; their source is the commit. -->
 - Reason: a file created at the start and kept up to date through the session cost turns in every session, while
   only a session that ends by handing over needs a written record.
 - Source: [design/heliotrop-2.0.md](design/heliotrop-2.0.md), sections Removed concepts and Skills
-- Superseded in part by: 2026-11-03 Quality, not kind: no imposed documents (the default path)
+- Superseded in part by: 2026-11-03 Quality, not kind: no imposed documents (the default path); 2026-11-03 One
+  closing skill: `end` absorbs `handover` (only `handover` writes a note)
 
 ## 2026-10-30: The core loads in every session
 

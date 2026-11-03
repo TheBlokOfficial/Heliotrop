@@ -1,6 +1,7 @@
 // SessionStart: inject the orchestrator rules (with the numbers in effect for the project) and the project contract
 // (.claude/heliotrop/contract.md, else the 3.x .claude/contract.md), followed by notices: a 3.x contract asks for
-// migration with /heliotrop:init, and each number line that is present but invalid gets a warning. The notices also go
+// migration with /heliotrop:init, an empty or unreadable contract gets one line, and each number line that is present
+// but invalid gets a warning. The notices also go
 // to the user (systemMessage). No contract: silent, except one line when earlier-version project notes
 // (.claude/project.md) are found. Also keeps the context-budget state: after a compaction the main-context notices
 // start again, and state older than STATE_MAX_AGE_MS is deleted.
@@ -15,6 +16,8 @@ const slash = (p) => p.split(path.sep).join('/');
 const MIGRATE_LINE = `Contract at the 3.x path ${slash(c.CONTRACT_3X)}: run /heliotrop:init to migrate it to ` +
   `${slash(c.CONTRACT)}.`;
 const invalidLine = (line) => `Contract line ignored, invalid value (the default applies): ${line}`;
+const emptyLine = (file) => `Contract ${slash(file)} is empty or unreadable: the engine runs on its defaults; run ` +
+  '/heliotrop:init to review it.';
 
 function cleanState(input) {
   let names = [];
@@ -64,7 +67,9 @@ function main() {
   for (const key of Object.keys(values)) rules = rules.split(`{{${key}}}`).join(values[key]);
 
   const file = c.contractFile(projectDir);
-  const notices = (file === c.CONTRACT_3X ? [MIGRATE_LINE] : []).concat(c.invalidNumberLines(contract).map(invalidLine));
+  // The file exists (the project was found by it), so no text means it is empty or could not be read.
+  const notices = (file === c.CONTRACT_3X ? [MIGRATE_LINE] : []).concat(contract.trim() ? [] : [emptyLine(file)])
+    .concat(c.invalidNumberLines(contract).map(invalidLine));
   const tail = notices.length ? `\n${notices.join('\n')}\n` : '';
   emit(`${rules.trimEnd()}\n\n# Project contract (${slash(file)})\n\n${contract.trim()}\n${tail}`, notices.join('\n'));
 }

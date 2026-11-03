@@ -3,7 +3,7 @@
 // - Subagent: tells it when its context nears and passes the subagent budget (`context-budget:` in the contract),
 //   so it wraps up and returns `partial` instead of growing past it (protocol skill, Budget item).
 // - Main thread: notices at the `main-context:` points of the contract, then every further reminder step (the
-//   orchestrator's `## Hard rules` say what to do).
+//   orchestrator's `## Core rules` say what to do).
 // The notices give the numbers and point to those rules. The numbers are in common.js. Never fails the call: always
 // exit 0.
 'use strict';
@@ -123,8 +123,8 @@ function runMain(input, contract) {
 
   // Level 0 = notice point; 1 = hard point; 2, 3, ... = each further MAIN_REMIND_STEP past the hard point.
   const level = tokens < notice ? -1 : tokens < hard ? 0 : 1 + Math.floor((tokens - hard) / MAIN_REMIND_STEP);
-  // What each point asks is in the orchestrator's `## Hard rules`; the notice gives the numbers.
-  const rules = "; act on it per the orchestrator's `## Hard rules`.";
+  // What each point asks is in the orchestrator's `## Core rules`; the notice gives the numbers.
+  const rules = "; act on it per the orchestrator's `## Core rules`.";
   if (level > sent) {
     if (level === 0) {
       model.push(`Main context: ~${k(tokens)} tokens, notice point (~${k(notice)}) reached${rules}`);
@@ -134,7 +134,7 @@ function runMain(input, contract) {
       user.push(`Main context: ~${k(tokens)} tokens, limit (~${k(hard)}) reached; handing over.`);
     } else {
       model.push(`Main context: ~${k(tokens)} tokens, past the ~${k(hard)} hard point; hand over now if not ` +
-        "done (orchestrator's `## Hard rules`).");
+        "done (orchestrator's `## Core rules`).");
       user.push(`Main context: ~${k(tokens)} tokens, past the ~${k(hard)} limit.`);
     }
   }

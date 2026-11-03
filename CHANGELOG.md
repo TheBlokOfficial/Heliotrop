@@ -3,6 +3,38 @@
 <!-- Changes visible to users of the engine, newest version first. Versions before 1.0.0 (the `stack` plugin, 0.1.0 to
 0.8.0) are described in the git log. -->
 
+## 4.1.0 — 2026-11-03
+
+No design note: the decisions are in [docs/decisions.md](docs/decisions.md). Contracts written for 4.0 keep working.
+
+### Changed
+
+- `## Hard rules` is renamed `## Core rules`: "hard" clashed with the main-context hard point, and part of the section
+  is principle rather than a limit. The intro states that the core rules always apply and all else is guidance. The
+  sentences are rewritten for unambiguous parsing (lists instead of semicolon chains, the fact-placement test as an
+  ordered list), and a short paragraph says where the numbers, notices and `heliotrop:` names come from.
+- `Kinds of work` is replaced by `Modes` (Build, Conversation), written as guidance: how the opening suggests the
+  mode, what each mode does, an unclear opening treated as a conversation, when to switch. A quick question is
+  answered in either mode and is no longer a mode; Focus no longer defers small questions to the end. The mode is
+  never announced to the user.
+- `heliotrop:handover` is merged into `heliotrop:end`, and `/heliotrop:handover` is removed without an alias. `end`
+  judges whether the work continues and then writes the handover note, so the user no longer chooses up front.
+- Agent roster reviewed (no new agent, no merge): the implementer can reproduce and diagnose a defect without fixing
+  it, the test-writer can write a failing reproduction test of a reported bug, the reviewer also checks security and
+  data safety, the doc-writer description is shorter.
+
+### Added
+
+- Failure handling in the orchestrator: conflicting returns (trust neither, check the source, ask if it stays open);
+  a slice that errors, returns nothing usable or does not come back (stop it, retry once narrower, then the user); a
+  cap of two fix rounds, no weakening of a check, pre-existing failures reported; two slices sharing a file (finish
+  the one in flight, run the other on its result, review covers the file); a default without a contract `## Workflow`
+  (a non-trivial change gets a review and the project's checks).
+- `protocol`: the same check failing twice for the same cause means `Status: blocked`, changing a file outside the
+  brief's goal, or one another slice may be working on, means `blocked`, edits are targeted and never rewrite a whole file the agent did not create, and "never commit, push or
+  switch branches" stands in one place.
+- Session start adds a notice when the contract is empty or unreadable.
+
 ## 4.0.0 — 2026-11-03
 
 Design: [docs/design/heliotrop-4.0.md](docs/design/heliotrop-4.0.md). The engine imposes the quality of the craft, not
