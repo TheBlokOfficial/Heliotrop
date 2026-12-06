@@ -13,6 +13,10 @@ const DEFAULT_MAIN_HARD = 200000; // main context: hard point
 const MAIN_REMIND_STEP = 50000; // main context: reminder every further step past the hard point
 const WARN_AT = 0.8; // share of the subagent budget for the first subagent notice
 const REMIND_EVERY = 0.2; // share of the subagent budget between subagent reminders once it is passed
+const RETURN_MAX_LINES = 12; // engine agent's return: hard limit (helio-protocol, Return, states the same numbers)
+const RETURN_MAX_CHARS = 1200;
+const RETURN_FIELDS = ['Status', 'Result', 'Versions', 'Deviations', 'Questions', 'Check by hand', 'Details'];
+const ENGINE_AGENTS = ['doc-writer', 'implementer', 'researcher', 'reviewer', 'test-writer', 'verifier'];
 const STATE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const STATE_DIR = path.join(os.tmpdir(), 'heliotrop-context-budget');
 
@@ -123,7 +127,7 @@ function formatK(n) {
 
 module.exports = {
   DEFAULT_BUDGET, DEFAULT_MAIN_NOTICE, DEFAULT_MAIN_HARD, MAIN_REMIND_STEP, WARN_AT, REMIND_EVERY, STATE_MAX_AGE_MS,
-  STATE_DIR, CONTRACT, CONTRACT_3X, LEGACY_NOTES,
+  STATE_DIR, CONTRACT, CONTRACT_3X, LEGACY_NOTES, RETURN_MAX_LINES, RETURN_MAX_CHARS, RETURN_FIELDS, ENGINE_AGENTS,
   readInput, startDir, findProjectDir, findLegacyDir, contractFile, readContract, parseTokens, readBudget,
   readMainPoints, invalidNumberLines, readOnEdit, formatK,
 };

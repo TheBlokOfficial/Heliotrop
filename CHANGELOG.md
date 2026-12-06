@@ -3,6 +3,24 @@
 <!-- Changes visible to users of the engine, newest version first. Versions before 1.0.0 (the `stack` plugin, 0.1.0 to
 0.8.0) are described in the git log. -->
 
+## 4.4.0 — 2026-12-06
+
+No design note: the decision is in [docs/decisions.md](docs/decisions.md). Upgrade: no setup run needed; the
+contract format is unchanged.
+
+### Changed
+
+- A subagent's return has a fixed skeleton of one-line fields, always present (`none` when empty): Status (done,
+  partial, blocked or failed with a reason), Result, Versions, Deviations, Questions, Check by hand, Details, and Files
+  only for files outside the brief's scope. Hard limit: 12 lines and 1200 characters. File lists, `path:line`
+  citations, detail for the next agent and process narration move to the document named under Details (the brief's
+  path, else `.claude/heliotrop/returns/<agent>-<topic>.md`); a partial return names its handover file there. The
+  researcher, reviewer, test-writer, verifier and implementer fill the same skeleton; Attention and Remaining go.
+
+### Added
+
+- `return-format.js` (SubagentStop): sends an engine agent back once when its return misses a field or passes the
+  limit; the second stop always passes.
 ## 4.3.1 — 2026-12-06
 
 No design note. Upgrade: no setup run needed; the contract format is unchanged.

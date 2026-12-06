@@ -368,6 +368,29 @@ function tests() {
   run('session-start.js', { session_id: 'x', source: 'startup', cwd: bareDir });
   check('state older than 7 days deleted', !fs.existsSync(old) && fs.existsSync(path.join(STATE, `main-${SID}.json`)), fs.readdirSync(STATE).join(','));
 
+  // return-format (SubagentStop): an engine agent's return is held to the skeleton and the limits, once.
+  const good = common.RETURN_FIELDS.map((f) => `${f}: none`).join('\n');
+  const stop = { session_id: SID, transcript_path: main, cwd: plainDir, hook_event_name: 'SubagentStop', agent_id: 'rf',
+    agent_type: 'heliotrop:implementer', stop_hook_active: false, last_assistant_message: good };
+  r = run('return-format.js', stop);
+  check('return-format: a return in the skeleton passes', silent(r), `out='${r.out}'`);
+  const long = good + '\n' + Array.from({ length: common.RETURN_MAX_LINES }, (_, i) => `- changed src/f${i}.cpp`).join('\n');
+  r = run('return-format.js', Object.assign({}, stop, { last_assistant_message: long })); j = parse(r.out);
+  check('return-format: an overlong return is sent back', j && j.decision === 'block' && /lines \(max/.test(j.reason), r.out.slice(0, 120));
+  r = run('return-format.js', Object.assign({}, stop, { last_assistant_message: 'Status: done\nResult: ok' })); j = parse(r.out);
+  check('return-format: missing fields are sent back', j && j.decision === 'block' && /missing fields: Versions/.test(j.reason), r.out.slice(0, 160));
+  r = run('return-format.js', Object.assign({}, stop, { last_assistant_message: long, stop_hook_active: true }));
+  check('return-format: the second stop passes', silent(r), `out='${r.out}'`);
+  r = run('return-format.js', Object.assign({}, stop, { last_assistant_message: long, agent_type: 'general-purpose' }));
+  check('return-format: a non-engine agent is not checked', silent(r), `out='${r.out}'`);
+  r = run('return-format.js', Object.assign({}, stop, { last_assistant_message: long, cwd: bareDir }));
+  check('return-format: no contract, silent', silent(r), `out='${r.out}'`);
+  const agentR = path.join(W, 'proj', SID, 'subagents', 'agent-rf.jsonl');
+  writeTranscript(agentR, [JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: long }] } })]);
+  const noMsg = Object.assign({}, stop); delete noMsg.last_assistant_message;
+  r = run('return-format.js', noMsg); j = parse(r.out);
+  check('return-format: reads the return from the agent transcript', j && j.decision === 'block', r.out.slice(0, 120));
+
   // The plugin version equals the newest version heading of the CHANGELOG.
   const version = (readJson(path.join(REPO, 'plugins', 'heliotrop', '.claude-plugin', 'plugin.json')) || {}).version;
   const heading = (fs.readFileSync(path.join(REPO, 'CHANGELOG.md'), 'utf8').match(/^## (\d+\.\d+\.\d+)\b/m) || [])[1];

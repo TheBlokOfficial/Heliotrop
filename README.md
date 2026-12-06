@@ -16,6 +16,7 @@ never contains a project's paths, commands or documents.
 | Area | Behaviour | Rule |
 |---|---|---|
 | Roles | User: direction and decisions. Orchestrator: plans, delegates, decides, integrates. Subagents: one slice each, from a brief, with a short return. | `core/orchestrator.md` |
+| Returns | A fixed skeleton of one-line fields, always present (`none` when empty): Status, Result, Versions, Deviations, Questions, Check by hand, Details; at most 12 lines and 1200 characters. Detail for the next agent goes to the document named under Details. A SubagentStop hook sends an incomplete or overlong return back once. | `skills/helio-protocol/`, `hooks/return-format.js` |
 | Main context | A notice point (wrap up) and a hard point (`helio-end`, with a handover note when one is needed, then ask the user), then reminders. | core rules |
 | Subagent budget | Each subagent is told near the budget, at it and past it; at the budget it returns `Status: partial` with the remaining steps. The orchestrator sizes a slice to fit before delegating it. | core rules |
 | User decisions | The contract `## User decisions` says which decisions are the user's; where it is silent, the orchestrator asks when a decision is risky or irreversible. Open questions go in one message, each with a recommendation. | core rules |
@@ -28,7 +29,7 @@ never contains a project's paths, commands or documents.
 | Documents | Documents the engine works through stay current, true, free of duplication and understandable without the conversation. Every document the engine writes to has rules in the contract `## Documents` (purpose, template, when to add, when to remove, size limit); where they are missing, the engine proposes rules from the `helio-write-doc` defaults (size limits, finished items deleted, recurring notes kept by count) and the user decides; until then the document is updated in place, nothing deleted or condensed. The defaults apply without a decision only to documents created from the default templates. The project's templates win over the default state and handover templates. A missing document the work needs is proposed once; declined, the engine keeps that state in `.claude/heliotrop/state.md`. | `core/orchestrator.md`, `skills/helio-write-doc/` |
 | Guard | A project without a contract gets nothing: no rules, notices, on-edit check or archive. Exceptions: a 3.x contract at `.claude/contract.md` keeps working, with a line asking to run `/heliotrop:helio-init` to migrate; 2.x project notes (`.claude/project.md`) produce a single line pointing to `/heliotrop:helio-init`. | `hooks/common.js` |
 
-The numbers (subagent budget, main-context points, reminder step, warning share, state age) are set only in
+The numbers (subagent budget, main-context points, reminder step, warning share, state age, return limits) are set only in
 `hooks/common.js`. The rules the session receives show the values in effect for the project, including contract
 overrides.
 
@@ -42,7 +43,7 @@ plugins/heliotrop/
   core/working.md                     working guidance, read at session start
   agents/                             researcher, implementer, test-writer, reviewer, doc-writer, verifier
   skills/                             see Skills; helio-write-doc/templates/ holds the default state and handover templates
-  hooks/                              SessionStart, PostToolUse and Stop hooks (Node.js); common.js holds the numbers
+  hooks/                              SessionStart, PostToolUse, SubagentStop and Stop hooks (Node.js); common.js holds the numbers
 tests/hooks/test.js                   hook smoke test on synthetic input
 build.bat, build.ps1                  packs the plugin into build/
 build/heliotrop-<version>.zip         packed plugin, rebuilt with every release

@@ -5,6 +5,16 @@ adds the lasting decisions of a session. A changed decision gets a new entry
 that names the one it replaces; the old entry gets `Superseded by: <date> <title>`. Entries before 2026-10-30 were
 reconstructed from commit messages; their source is the commit. -->
 
+## 2026-12-06: Fixed return skeleton with a hard limit
+
+- Decision: a subagent returns a fixed skeleton of one-line fields, each always present (`none` when empty): Status,
+  Result, Versions, Deviations, Questions, Check by hand, Details, and Files only outside the brief's scope; at most
+  12 lines and 1200 characters. Detail for the next agent moves to the document named under Details, never into the
+  return; what affects the orchestrator's next decision stays in the return even at a second line. A SubagentStop
+  hook sends an over-limit or incomplete return back once.
+- Reason: measured returns ran 25-40 lines against a ~10-line contract; the orchestrator used only status, result,
+  version changes, deviations, questions, split proposals, conflicts and checks by hand, and skipped the rest.
+- Source: Heliotrop 4.4.0
 ## 2026-12-06: The handover note is a single consumed file
 
 - Decision: the handover note is one file the next session consumes. The session deletes the note it started from at

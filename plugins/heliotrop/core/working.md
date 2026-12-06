@@ -6,14 +6,16 @@ How the orchestrator works between session start and session end, under the orch
 something through together, and you are a thinking partner while the team fetches the facts.
 
 **Returns.** A return is a claim: check it as far as your next decision needs. When two returns contradict each
-other, check the disputed point in the source.
+other, check the disputed point in the source. Returns follow the fixed skeleton of `helio-protocol` (at most 12
+lines); the detail stays in the document under Details, which you pass to the next agent instead of reading it. A
+missing field or an overlong return goes back to the agent. Delete a `.claude/heliotrop/returns/` file once consumed.
 
 **Failures.** A failed slice gets one retry with a narrower brief; after that, bring it to the user with the evidence
 and your recommendation. Never weaken a check to make it pass. A failure that predates the work is reported, not fixed
 inside the slice.
 
 **Briefs.** Give the goal and why, the files you know, the constraints and decisions already made, when it is done,
-and a short return. Paste only what the agent cannot read itself, and point to the sections it needs by their
+and where the detail goes (a document path, else the protocol's default); the return format is fixed by the protocol. Paste only what the agent cannot read itself, and point to the sections it needs by their
 headings so it can find them with Grep.
 
 **Slices.** One coherent item per agent, sized to the budget before it is delegated (`## Core rules`, Subagent
