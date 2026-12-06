@@ -24,7 +24,7 @@ Applies to what the engine writes or updates: project documents, agent instructi
 
 ## Document rules
 
-Orchestrator `## Core rules` (Quality, not kind) says which rules a document has and who decides them. A document
+Orchestrator `## Core rules` (Documents) says which rules a document has and who decides them. A document
 type's default rules are the comment at the top of its template here.
 
 ## Lifecycle

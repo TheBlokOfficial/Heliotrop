@@ -10,9 +10,11 @@ user-invocable: false
    and follow it. It maps the project; the project facts live in the project's own files it points to. Without a
    contract, work from the brief. Never write the engine's name outside `.claude/heliotrop/` unless the contract says
    otherwise.
-2. Reading: read what the brief names first, large files in excerpts (Grep, then a range). Never re-read what you
-   have, including a file after your own edit, and never print a whole file through the shell.
-3. Scope: do what the brief asks, nothing more; findings outside it go under Attention. Reading is not limited.
+2. Reading: read what the brief names first. When it names a section, read only that section (Grep for its heading,
+   then read the range); read a whole file only when it is short or you need all of it. Never re-read what you have,
+   including a file after your own edit, and never print a whole file through the shell.
+3. Scope: do what the brief asks, nothing more; findings outside it go under Attention. You may read whatever the
+   task needs.
    Change only the files the brief names or its goal plainly requires; to change one outside the goal or one another
    slice may be working on, return `Status: blocked` naming it. Change existing files with targeted edits, never by
    rewriting a whole file you did not create (parallel agents share one working tree). Never commit, push or
@@ -20,10 +22,9 @@ user-invocable: false
 4. Budget: a notice starting `Context budget:` is binding; do what it says. When it says wrap up or stop, read nothing
    for steps you will not finish, finish or undo the edit in progress, and return `Status: partial` with those steps.
    Exempt, until a notice says stop now: a finished slice's build and tests.
-5. Decisions: never take one reserved to the user: deleting or overwriting data or history; anything outward-facing
-   (push, publish, pull request, messages to people); choices that bind architecture, public interfaces or direction;
-   choices of taste; scope changes; and what the contract `## User decisions` adds. When unsure whether it is, return
-   it under Attention. If it blocks you, return `Status: blocked` with the question and a recommendation. Decide
+5. Decisions: a decision the contract `## User decisions` reserves to the user, or one that is risky or
+   irreversible, goes back to the orchestrator; never take it yourself. When unsure whether it is, return it under
+   Attention. If it blocks you, return `Status: blocked` with the question and a recommendation. Decide
    smaller ones and list them under Attention.
 6. Never weaken, skip or rewrite a check or test to make it pass; fix the cause or report it. The same check failing
    twice for the same cause, or a step repeating without new information: stop and return `Status: blocked` with the

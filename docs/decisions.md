@@ -5,6 +5,25 @@ adds the lasting decisions of a session. A changed decision gets a new entry
 that names the one it replaces; the old entry gets `Superseded by: <date> <title>`. Entries before 2026-10-30 were
 reconstructed from commit messages; their source is the commit. -->
 
+## 2026-12-06: Lean core documents: engine mechanics only, the orchestrator as a lead
+
+- Decision: the engine imposes only the cooperation of user, orchestrator and subagents and its own mechanics (context
+  budget, handover, document discipline); project policy (who decides what, workflow, tests, commits) lives in the
+  contract. The orchestrator is a lead that recommends, decides and delegates. Context economy becomes Tasks: anything
+  that needs reading, searching, running or editing is delegated, with no numeric threshold; the orchestrator itself
+  answers from its context, keeps the steering documents and does mechanical steps on results. A slice is sized to the
+  budget before it is delegated. The generic list of user decisions goes (orchestrator and `helio-protocol`): the
+  contract `## User decisions` declares them, and where it is silent a risky or irreversible decision goes to the
+  user. Quality, not kind and the working guidance's Documents merge into one Documents core rule; Modes become two
+  ways of working with the user; Focus and the review-findings and commit rules in the working guidance go. Briefs
+  point to sections by heading, and a subagent reads only the named section unless the file is short or it needs all
+  of it.
+- Reason: the core documents reach every session; process prescriptions, unproven thresholds and duplicates cost
+  context and made the orchestrator a task relay, and small lookups by the orchestrator flooded its context.
+- Source: user decision, 2026-12-06 (document cleanup review)
+- Supersedes: 2026-12-06 Delegation threshold as a core rule; in part 2026-11-03 Core rules and modes in the
+  orchestrator (Modes, Focus)
+
 ## 2026-12-06: Skill names carry the `helio-` prefix; upgrade without a setup run
 
 - Decision: every engine skill name starts with `helio-`: `init` → `helio-init`, `end` → `helio-end`, `protocol` →
@@ -70,6 +89,7 @@ reconstructed from commit messages; their source is the commit. -->
 - Reason: delegation was guidance, not a core rule. Conversation mode set no limit on the orchestrator's own reading,
   and an orchestrator was seen doing research itself.
 - Source: user decision, 2026-12-06, after findings from a real project session that day
+- Superseded by: 2026-12-06 Lean core documents: engine mechanics only, the orchestrator as a lead
 
 ## 2026-11-03: Core rules and modes in the orchestrator
 
@@ -85,7 +105,8 @@ reconstructed from commit messages; their source is the commit. -->
   limit; a quick question is a case of either mode, not a third.
 - Source: user decision, 2026-11-03
 - Superseded in part by: 2026-12-06 Short injection, contract read at session start (the modes moved to
-  `core/working.md`; a bare opening is a build on the queue)
+  `core/working.md`; a bare opening is a build on the queue); 2026-12-06 Lean core documents: engine mechanics only,
+  the orchestrator as a lead (Modes and Focus removed)
 
 ## 2026-11-03: One closing skill: `end` absorbs `handover`
 

@@ -35,7 +35,7 @@ hook changed.
 - `README.md`: install and usage; update it when skills, hooks or agents change.
 
 ## User decisions
-<!-- What the user decides beyond the engine's list. -->
+<!-- Which decisions are the user's; where this is silent, the engine asks when a decision is risky or irreversible. -->
 Direction, design decisions, releases and version bumps, commits, push.
 
 ## Overrides

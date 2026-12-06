@@ -8,7 +8,7 @@ description: Close a work session, or hand the work to a new one. Runs a checkli
 Without a contract (`.claude/heliotrop/contract.md`, or `.claude/contract.md` before migration), say the engine is not
 set up in this project, point to `/heliotrop:helio-init` and stop. Paths, rules and steps come from the contract; what you
 write follows the rules each document has in the contract `## Documents` and `heliotrop:helio-write-doc`, whose
-`## Lifecycle` gives the defaults where those rules are silent (the working guidance `**Documents.**`).
+`## Lifecycle` gives the defaults where those rules are silent (orchestrator `## Core rules`, Documents).
 
 Dispatch no new agents and collect the running ones first. Then judge whether the work continues (something is left
 to do, the main-context hard point was reached, or the user wants to carry on in a new session) and whether the
@@ -22,14 +22,14 @@ handover notes' "when to add" rule calls for a handover (step 6).
    within its size limit, and apply retention by count to recurring notes. A touched document without rules is
    updated in place, without deletions or condensing, and gets a proposal of rules based on the `## Lifecycle`
    defaults.
-3. State document: update it so the next session's start (orchestrator `## Session start`, step 3) can take the first
+3. State document: update it so the next session's start (orchestrator `## Session start`, step 2) can take the first
    item of its queue, each item with its sources. When the contract maps none, use the `## State of work` section of
    `.claude/heliotrop/state.md`, updated in place; unless the contract records a declined proposal, propose a state
-   document as the working guidance `**Documents.**` says.
+   document as the orchestrator `## Core rules` (Documents) say.
 4. Decisions: if the contract maps a decision record, add each lasting decision (one that binds later work:
    architecture, interfaces, conventions, direction) in its format.
-5. End steps: run the ones the contract `## Workflow` names; commit and push only as the working guidance
-   `**Delegation.**` and the orchestrator `## Core rules` (The user decides) allow.
+5. End steps: run the ones the contract `## Workflow` names; commit and push only as the contract
+   (`## Workflow`, `## User decisions`) and the orchestrator `## Core rules` (The user decides) allow.
 6. Handover: when the handover notes' declared "when to add" rule calls for one (default: the work continues (work
    in flight), or traps or open decisions remain), write it as their declared rules say (default content:
    `heliotrop:helio-write-doc` `templates/handover-note.md`), with the resume phrase. Where the contract maps handover

@@ -7,7 +7,7 @@ description: Set the engine up in a project, migrate an earlier setup (3.x, 2.x,
 
 Orient in the project the way a new colleague would: look first, then talk. You plan and ask; the reading runs in one
 `heliotrop:researcher` slice. The engine's files go in `.claude/heliotrop/`; the project's files change only where the
-user approves (orchestrator `## Core rules`, Quality, not kind). Nothing is written until the user approves the whole
+user approves (orchestrator `## Core rules`, Documents). Nothing is written until the user approves the whole
 draft, and the contract is written last.
 
 ## Survey
@@ -28,7 +28,7 @@ yes). The contract follows from the answers.
 
 Tell the user briefly what the survey found, then ask only what it cannot show, all in one message, each question with
 a recommendation and a one-line reason; "defaults OK" is a valid answer. Topics: tests, review and commits (who, when,
-push); the conversation language; what the user decides beyond the orchestrator's list; preferences for work with the
+push); the conversation language; which decisions are the user's (without an entry, the orchestrator asks when a decision is risky or irreversible); preferences for work with the
 engine. For a software project, each missing git piece gets one line on what it gives (history and undo; backup and
 sharing) and a question; create it only after a yes.
 
@@ -39,14 +39,14 @@ help; never restructure them.
 
 Draft `.claude/heliotrop/contract.md` from `contract-template.md` (this skill's directory), keeping its headings, order
 and comments. `## Project` and `## Documents` point to the project's own documents and code; facts stay where they are
-(the placement test in the orchestrator `## Core rules`, Quality, not kind). Fill only what is not a default and
+(the placement test in the orchestrator `## Core rules`, Documents). Fill only what is not a default and
 cannot be seen in the repository; never write default values; `## Overrides` only for real deviations.
 
 Each document the engine will write to gets an entry with its rules in the form the template's `## Documents` comment
 gives: propose them from what the survey shows, else from the defaults of `heliotrop:helio-write-doc` (`## Lifecycle` and the
 comment at the top of each template);
 the project's own templates win. When the project has no state document or no place for handover notes, propose them
-from the defaults (`templates/state.md`, `templates/handover-note.md`) as the working guidance `**Documents.**` says.
+from the defaults (`templates/state.md`, `templates/handover-note.md`) as the orchestrator `## Core rules` (Documents) say.
 An existing contract: review it against the survey, propose rules for mapped documents that lack them, and propose
 changes; never overwrite it without approval.
 

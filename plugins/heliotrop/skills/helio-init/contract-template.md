@@ -16,7 +16,7 @@
 <!-- The documents the engine works through (state of work with its queue, decisions, handover notes, others), one entry each: "- <document>: <path or outside location>; purpose: <...>; template: <path, or default>; add: <when>; remove: <when>; limit: <size>". "read-only" instead of rules where the engine only reads. A declined proposal: the document and the date. Missing rules: the engine proposes rules from the heliotrop:helio-write-doc defaults; until the user decides, it updates the document in place without deleting or condensing. -->
 
 ## User decisions
-<!-- What the user decides beyond the engine's list. -->
+<!-- Which decisions are the user's; where this is silent, the engine asks when a decision is risky or irreversible. -->
 
 ## Overrides
 <!-- Only values that differ from the defaults, each at the start of a line: "context-budget: <tokens>", "main-context: <notice> / <hard>". -->

@@ -3,6 +3,23 @@
 <!-- Changes visible to users of the engine, newest version first. Versions before 1.0.0 (the `stack` plugin, 0.1.0 to
 0.8.0) are described in the git log. -->
 
+## 4.3.0 — 2026-12-06
+
+No design note: the decisions are in [docs/decisions.md](docs/decisions.md). Upgrade: no setup run needed; the
+contract format is unchanged.
+
+### Changed
+
+- The core documents are lean and cover engine mechanics only; project policy (who decides what, workflow, tests,
+  commits) lives in the contract. The orchestrator is a lead that recommends, decides and delegates.
+- Context economy becomes Tasks: anything that needs reading, searching, running or editing is delegated, with no
+  numeric threshold, and a slice is sized to the budget first.
+- The generic list of user decisions goes; the contract `## User decisions` declares them, and where it is silent a
+  risky or irreversible decision goes to the user.
+- Quality, not kind and the working guidance's Documents merge into one Documents core rule; Modes become two ways of
+  working with the user; Focus and the review-findings and commit rules go.
+- Briefs point to sections by heading, and a subagent reads only the named section unless the file is short.
+
 ## 4.2.0 — 2026-12-06
 
 No design note: the decisions are in [docs/decisions.md](docs/decisions.md). Upgrade: existing projects need no setup
