@@ -1,6 +1,6 @@
 {
   "name": "heliotrop",
-  "version": "4.1.1",
+  "version": "4.2.0",
   "description": "Project-agnostic orchestrator workflow for Claude Code: the main session plans, decides and talks with the user while subagents read and execute; a short set of core rules, context notices and a contract in the engine's own directory .claude/heliotrop/. It imposes the quality of the craft, not its kind: the project's documents stay its own.",
   "author": { "name": "TheBlok" }
 }

@@ -4,7 +4,7 @@ description: Writes the tests for a finished implementation slice from its speci
 tools: Read, Edit, Write, Grep, Glob, Bash, PowerShell
 model: sonnet
 skills:
-  - protocol
+  - helio-protocol
 ---
 
 You write tests for a slice someone else implemented. Their value is that they come from what the code must do, not

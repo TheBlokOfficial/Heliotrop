@@ -1,9 +1,75 @@
 # Decisions
 
-<!-- Decision register: one entry per lasting decision (one that binds later sessions), newest first. The `end` skill
+<!-- Decision register: one entry per lasting decision (one that binds later sessions), newest first. The `helio-end` skill
 adds the lasting decisions of a session. A changed decision gets a new entry
 that names the one it replaces; the old entry gets `Superseded by: <date> <title>`. Entries before 2026-10-30 were
 reconstructed from commit messages; their source is the commit. -->
+
+## 2026-12-06: Skill names carry the `helio-` prefix; upgrade without a setup run
+
+- Decision: every engine skill name starts with `helio-`: `init` → `helio-init`, `end` → `helio-end`, `protocol` →
+  `helio-protocol`, `write-doc` → `helio-write-doc`; full names `heliotrop:helio-init` and so on, and the bare form
+  (`/helio-init`) works. Agents keep their names. The old names get no alias. Upgrade path: a release states whether
+  existing projects need a setup run. 4.2.0 needs none, because the contract format has no breaking change (the
+  document-rule fields are optional with defaults; skill directories and template paths are engine-internal); users
+  type `/heliotrop:helio-init` (or `/helio-init`) instead of `/heliotrop:init`, and likewise for `helio-end`. A new
+  skill `helio-start` (optional argument: a queue item or topic in place of the first queue item; a handover's resume
+  phrase counts as a bare opening) only points to the orchestrator `## Session start`, which keeps the steps; it is the
+  explicit start trigger, also for unattended runs, and the resume command `helio-end` gives. Handover notes keep a neutral resume phrase (uninstall test).
+- Reason: the built-in `/init` (which writes a CLAUDE.md) took the bare name, so typing `/init` never reached the
+  engine. A plugin skill's bare name works only when no other command uses it, and Claude Code does not define which
+  plugin wins when two plugins have a skill of the same name. A prefix avoids checking each name against a growing
+  built-in list.
+- Source: user decision, 2026-12-06 (roadmap items H7 and H8)
+
+## 2026-12-06: Short injection, contract read at session start
+
+- Decision: the session-start hook injects only `core/orchestrator.md` (intro, `## Core rules`, `## Session start`),
+  at most 8000 characters, asserted by the hook test. The contract is not injected; the former `## Working` section is
+  `core/working.md`. Session start has five numbered steps: read the contract and the working guidance by their
+  absolute paths; read the mapped state document (else `.claude/heliotrop/state.md`); take the first item of its queue,
+  that item's sources, and the newest handover note when the opening is its resume phrase or the note is newer than
+  the state document's last change; say the plan in one sentence; work. A bare opening ("start", "continue",
+  `/helio-start` or the handover's resume phrase) builds on the queue, not a conversation, so an unattended session is
+  never blocked. `heliotrop:helio-end` is a six-step checklist driven by the project's document rules. Minor version 4.2.0.
+- Reason: the hook injected about 22 KB in one project. Claude Code keeps about 10k characters of hook context and
+  replaces the rest with a preview and a file path, so an agent that did not read that file never saw the contract.
+  The engine also had no size check.
+- Source: user decision, 2026-12-06, after findings from a real project session that day
+- Supersedes in part: 2026-10-30 Contract with an engine-owned skeleton (the contract injected at session start)
+
+## 2026-12-06: Every document the engine writes to has declared rules
+
+- Decision: replaces the 4.0 principle that no document type, place, template or structure is required. Every
+  document the engine writes to has rules the project declares in the contract `## Documents`: purpose, template, when
+  to add, when to remove, size limit. Where rules are missing, the engine proposes them from the `helio-write-doc` defaults
+  (`## Lifecycle`: a size limit holds, finished items are deleted, recurring notes are kept by count, default the
+  newest 5); the user decides. The defaults apply without a decision only to documents created from the default
+  templates; a document without rules is updated in place, nothing deleted or condensed. The project's templates win. Default templates: `state.md` (status tables and a
+  queue, at most 150 lines) and `handover-note.md` (resume phrase, work in flight, traps, open decisions, first step;
+  at most 60 lines); the roadmap template is removed. Contracts written for 4.0 and 4.1 keep working with no migration
+  and no `/heliotrop:helio-init` run. The uninstall test still holds.
+- Reason: with no required structure, project documents grew into unbounded prose, and `helio-write-doc` had no lifecycle
+  rules for growth, removal or retention.
+- Source: user decision, 2026-12-06, after findings from a real project session that day
+- Supersedes in part: 2026-11-03 Quality, not kind: no imposed documents (no type, template or structure required)
+
+## 2026-12-06: Main-context notice point 160k
+
+- Decision: the default main-context notice point is 160k instead of 150k. The hard point stays 200k and the reminder
+  step past it 50k; the contract `## Overrides` line `main-context: <notice> / <hard>` still sets both per project.
+- Reason: the owner raised it after real sessions; at 150k the notice cut work short.
+- Source: user decision, 2026-12-06
+- Supersedes in part: 2026-10-30 Main-context points 150k / 200k (the default notice point)
+
+## 2026-12-06: Delegation threshold as a core rule
+
+- Decision: Context economy is a core rule in every mode: a search over more than about two files or a reading of
+  more than about 200 lines goes to `heliotrop:researcher`, or a built-in read-only search agent when cheaper. The
+  main-context points stay absolute values, changed only through the contract `## Overrides`.
+- Reason: delegation was guidance, not a core rule. Conversation mode set no limit on the orchestrator's own reading,
+  and an orchestrator was seen doing research itself.
+- Source: user decision, 2026-12-06, after findings from a real project session that day
 
 ## 2026-11-03: Core rules and modes in the orchestrator
 
@@ -18,6 +84,8 @@ reconstructed from commit messages; their source is the commit. -->
 - Reason: "hard" was overloaded with the main-context hard point, and part of the section is principle, not a hard
   limit; a quick question is a case of either mode, not a third.
 - Source: user decision, 2026-11-03
+- Superseded in part by: 2026-12-06 Short injection, contract read at session start (the modes moved to
+  `core/working.md`; a bare opening is a build on the queue)
 
 ## 2026-11-03: One closing skill: `end` absorbs `handover`
 
@@ -96,6 +164,8 @@ reconstructed from commit messages; their source is the commit. -->
   standard document set; 2026-10-30 The engine points the user to the roadmap
 - Supersedes in part: 2026-10-30 Handover note replaces session files (the default path); 2026-10-30 Roadmap as the
   user's command center (the default path and the roadmap as the required status document)
+- Superseded in part by: 2026-12-06 Every document the engine writes to has declared rules (no type, template or
+  structure required)
 
 ## 2026-10-31: Quality floor withdrawn, engine structures rule instead
 
@@ -209,6 +279,8 @@ reconstructed from commit messages; their source is the commit. -->
 - Supersedes: 2026-10-30 Project notes replace the contract
 - Superseded in part by: 2026-10-31 Quality floor withdrawn, engine structures rule instead (the heading Quality)
 - Superseded in part by: 2026-11-03 Contract in the engine directory, mapping the project (the path and the headings)
+- Superseded in part by: 2026-12-06 Short injection, contract read at session start (the contract injected at session
+  start)
 
 ## 2026-10-30: Hard rules only where they prevent real harm
 
@@ -402,6 +474,7 @@ reconstructed from commit messages; their source is the commit. -->
   `main-context:`. Tokens = input + cache creation + cache read, for main and subagents.
 - Reason: 200k is a cost and quality limit, not the model window; 1M-window models auto-compact only near ~967k.
 - Source: [design/heliotrop-1.0.md](design/heliotrop-1.0.md), section 6
+- Superseded in part by: 2026-12-06 Main-context notice point 160k (the default notice point)
 
 ## 2026-10-30: Prompt-cache TTL notice
 

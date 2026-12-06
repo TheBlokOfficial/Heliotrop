@@ -1,6 +1,6 @@
 // Shared by all hooks: the engine's numbers (the only place that states them), finding the project, reading the
-// contract (.claude/heliotrop/contract.md, or the 3.x .claude/contract.md until init migrates it) and its hook keys.
-// Nothing here writes or prints.
+// contract (.claude/heliotrop/contract.md, or the 3.x .claude/contract.md until helio-init migrates it) and its
+// hook keys. Nothing here writes or prints.
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -8,7 +8,7 @@ const path = require('path');
 
 // Defaults; a contract overrides the first three with `context-budget:` and `main-context:`.
 const DEFAULT_BUDGET = 100000; // subagent budget
-const DEFAULT_MAIN_NOTICE = 150000; // main context: notice point
+const DEFAULT_MAIN_NOTICE = 160000; // main context: notice point
 const DEFAULT_MAIN_HARD = 200000; // main context: hard point
 const MAIN_REMIND_STEP = 50000; // main context: reminder every further step past the hard point
 const WARN_AT = 0.8; // share of the subagent budget for the first subagent notice
@@ -17,7 +17,7 @@ const STATE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const STATE_DIR = path.join(os.tmpdir(), 'heliotrop-context-budget');
 
 const CONTRACT = path.join('.claude', 'heliotrop', 'contract.md');
-const CONTRACT_3X = path.join('.claude', 'contract.md'); // read until init migrates it
+const CONTRACT_3X = path.join('.claude', 'contract.md'); // read until helio-init migrates it
 const LEGACY_NOTES = path.join('.claude', 'project.md');
 
 function readInput() {

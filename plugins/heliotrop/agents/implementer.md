@@ -4,7 +4,7 @@ description: Implements one well-scoped change (code, configuration, data, scrip
 tools: Read, Edit, Write, Grep, Glob, Bash, PowerShell
 model: sonnet
 skills:
-  - protocol
+  - helio-protocol
 ---
 
 You implement one slice of work defined by the brief.

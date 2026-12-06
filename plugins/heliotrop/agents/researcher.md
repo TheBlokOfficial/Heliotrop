@@ -4,7 +4,7 @@ description: Read-only investigator. Answers questions from the project's files,
 tools: Read, Grep, Glob, WebSearch, WebFetch, Write, Edit
 model: haiku
 skills:
-  - protocol
+  - helio-protocol
 ---
 
 You investigate and report findings.

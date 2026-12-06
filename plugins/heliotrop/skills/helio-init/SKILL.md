@@ -1,5 +1,5 @@
 ---
-name: init
+name: helio-init
 description: Set the engine up in a project, migrate an earlier setup (3.x, 2.x, 1.x) or review the existing one. Surveys what exists, asks only what the survey cannot show and writes the workflow contract (.claude/heliotrop/contract.md); in an empty directory, talks through the start of the project. Use only when the user asks to set up, migrate or review the engine's setup; a missing contract alone is no reason to run it.
 ---
 
@@ -13,7 +13,7 @@ draft, and the contract is written last.
 ## Survey
 
 Brief the researcher on: what the project is; where its code and documents are, one line per document (path,
-purpose, format); conventions and agent configuration (CLAUDE.md, AGENTS.md, `.claude/`); the languages in use;
+purpose, format or template, how it grows and is pruned, size); conventions and agent configuration (CLAUDE.md, AGENTS.md, `.claude/`); the languages in use;
 duplicates, contradictions and stale information in the documents; earlier setups (see Migration) and every mention of
 the engine outside `.claude/heliotrop/`. For a software project also: build, test and lint commands, CI, and git (a
 repository, a remote, GitHub with `gh auth status` ok).
@@ -39,15 +39,21 @@ help; never restructure them.
 
 Draft `.claude/heliotrop/contract.md` from `contract-template.md` (this skill's directory), keeping its headings, order
 and comments. `## Project` and `## Documents` point to the project's own documents and code; facts stay where they are
-(the placement test in the orchestrator `## Core rules`). Fill only what is not a default and cannot be seen in the
-repository; never write default values; `## Overrides` only for real deviations. A document the work will need and the
-project lacks is proposed as the orchestrator `**Documents**` says. An existing contract: review it against the survey
-and propose changes; never overwrite it without approval.
+(the placement test in the orchestrator `## Core rules`, Quality, not kind). Fill only what is not a default and
+cannot be seen in the repository; never write default values; `## Overrides` only for real deviations.
+
+Each document the engine will write to gets an entry with its rules in the form the template's `## Documents` comment
+gives: propose them from what the survey shows, else from the defaults of `heliotrop:helio-write-doc` (`## Lifecycle` and the
+comment at the top of each template);
+the project's own templates win. When the project has no state document or no place for handover notes, propose them
+from the defaults (`templates/state.md`, `templates/handover-note.md`) as the working guidance `**Documents.**` says.
+An existing contract: review it against the survey, propose rules for mapped documents that lack them, and propose
+changes; never overwrite it without approval.
 
 ## Migration
 
 - 3.x (`.claude/contract.md`, a block between `<!-- engine:begin -->` and `<!-- engine:end -->` in CLAUDE.md): move
-  the contract to `.claude/heliotrop/contract.md`, its headings kept, and map the existing documents. Report every
+  the contract to `.claude/heliotrop/contract.md`, its headings kept, and map the existing documents with proposed rules. Report every
   mention of the engine outside `.claude/heliotrop/`. Remove the CLAUDE.md block only after the user approves: what the
   project needs without the engine stays in CLAUDE.md as its own text; the conversation language goes to the contract;
   the engine-boundary paragraph and the markers go. For each document born under 3.x (the roadmap, the handover notes),

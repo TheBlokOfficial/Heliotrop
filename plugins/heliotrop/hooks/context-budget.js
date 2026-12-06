@@ -1,7 +1,7 @@
 // PostToolUse (every tool): context notices, each level said once. Only in projects with a contract
 // (.claude/heliotrop/contract.md, or the 3.x .claude/contract.md); elsewhere silent.
 // - Subagent: tells it when its context nears and passes the subagent budget (`context-budget:` in the contract),
-//   so it wraps up and returns `partial` instead of growing past it (protocol skill, Budget item).
+//   so it wraps up and returns `partial` instead of growing past it (helio-protocol skill, Budget item).
 // - Main thread: notices at the `main-context:` points of the contract, then every further reminder step (the
 //   orchestrator's `## Core rules` say what to do).
 // The notices give the numbers and point to those rules. The numbers are in common.js. Never fails the call: always
@@ -97,7 +97,7 @@ function runSubagent(input, contract) {
   if (level <= sent) return;
   writeState(sf, { level });
 
-  // What each level asks is in the protocol's Budget item; the notice gives the numbers and the step.
+  // What each level asks is in the helio-protocol skill's Budget item; the notice gives the numbers and the step.
   const text = level === 0
     ? `Context budget: ~${k(tokens)} tokens of the ~${k(budget)} slice budget; plan to finish within it`
     : level === 1
@@ -105,7 +105,7 @@ function runSubagent(input, contract) {
         '`Status: partial`'
       : `Context budget: ~${k(tokens)} tokens, far past the ~${k(budget)} slice budget; stop now and return ` +
         '`Status: partial`';
-  emit(`${text} (protocol, Budget).`, null);
+  emit(`${text} (helio-protocol, Budget).`, null);
 }
 
 function runMain(input, contract) {

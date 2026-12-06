@@ -1,5 +1,5 @@
 ---
-name: protocol
+name: helio-protocol
 description: Working protocol of the engine's subagents (contract, brief, reading, budget, decisions, checks, return format). Preloaded into every engine agent; not for direct use.
 user-invocable: false
 ---

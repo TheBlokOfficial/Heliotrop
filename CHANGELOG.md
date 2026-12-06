@@ -3,6 +3,71 @@
 <!-- Changes visible to users of the engine, newest version first. Versions before 1.0.0 (the `stack` plugin, 0.1.0 to
 0.8.0) are described in the git log. -->
 
+## 4.2.0 — 2026-12-06
+
+No design note: the decisions are in [docs/decisions.md](docs/decisions.md). Upgrade: existing projects need no setup
+run, because the contract format has no breaking change (the document-rule fields are optional with defaults; skill
+directories and template paths are engine-internal). Existing contracts keep working without a `/heliotrop:helio-init`
+run: for a document without declared rules the engine proposes rules from the `helio-write-doc` defaults and, until
+the user decides, updates it in place without deleting or condensing anything. Only the command names change: type
+`/heliotrop:helio-init` (or `/helio-init`) instead of `/heliotrop:init`, and `/heliotrop:helio-end` (or `/helio-end`)
+instead of `/heliotrop:end`.
+
+### Changed
+
+- Every skill gets the prefix `helio-`: `init` → `helio-init`, `end` → `helio-end`, `protocol` → `helio-protocol`,
+  `write-doc` → `helio-write-doc` (full names `heliotrop:helio-init` and so on). The bare form (`/helio-init`) works
+  because no built-in command or other plugin uses it; before, the built-in `/init` took the bare name. The old names
+  have no alias. Agent names are unchanged.
+
+- Session start injects only `core/orchestrator.md` (intro, `## Core rules`, `## Session start`), at most 8000
+  characters (the test asserts it). The contract is no longer injected: Claude Code keeps about 10k characters of hook
+  context and replaced the rest with a preview. Step 1 of the start reads the contract and the working guidance by
+  their absolute paths (`{{contract-path}}`, `{{working-path}}`).
+- The former `## Working` section moves to `core/working.md` (modes, delegation, failures, briefs, slices, focus,
+  communication, documents, session end), read at session start.
+- Session start is five numbered steps: read the contract and the working guidance; read the mapped state document
+  (else `.claude/heliotrop/state.md`); take the first queue item and its sources, and the newest handover note when
+  the opening is its resume phrase or the note is newer than the state document's last change; say the plan in one
+  sentence; work. A bare opening ("start", "continue", `/helio-start` or the handover's resume phrase) builds on the
+  queue instead of opening a conversation.
+- "Quality, not kind" no longer says that no document type, place, template or structure is required: every document
+  the engine writes to has rules the project declares in the contract `## Documents` (purpose, template, add, remove,
+  limit). Where rules are missing, the engine proposes them from the `helio-write-doc` defaults and the user decides; the
+  defaults apply without a decision only to documents created from the default templates. The project's templates
+  win. The contract template shows the new entry format.
+- Context economy, a core rule in every mode, sets the delegation threshold: a search over more than about two files
+  or a reading of more than about 200 lines goes to the researcher.
+- `heliotrop:helio-end` is a six-step checklist driven by the project's document rules: leftovers, documents, state
+  document, decisions, end steps, handover. The handover note carries the resume phrase, work in flight, traps, open
+  decisions and the first step, and is written when the handover notes' declared "when to add" rule calls for one
+  (default: the work continues, or work in flight, traps or open decisions remain).
+- The default main-context notice point goes from 150k to 160k. The hard point (200k) and the reminder step (50k)
+  are unchanged; `main-context: <notice> / <hard>` in the contract `## Overrides` still sets both per project.
+
+### Added
+
+- `helio-write-doc` `## Document rules` and `## Lifecycle`: a document stays within its size limit, finished items are
+  deleted, recurring notes are kept by count (default: the newest 5).
+- Default template `skills/helio-write-doc/templates/state.md` (status tables and a queue, at most 150 lines); the handover
+  note template is rewritten (at most 60 lines).
+- Skill `/heliotrop:helio-start` (or `/helio-start`), with an optional argument: carries out the orchestrator
+  `## Session start`, whose steps stay in one place; an argument (a queue item or another topic) takes the place of the
+  first queue item (a handover's resume phrase counts as a bare opening). An unambiguous start trigger, also for
+  unattended or scheduled runs, listed in the command menu; `helio-end` gives it as the resume command.
+
+### Removed
+
+- The default roadmap template (`templates/roadmap.md` of the former `write-doc` skill); the state template replaces
+  it.
+
+## 4.1.1 — 2026-11-03
+
+### Changed
+
+- The orchestrator's core rules and modes are written as prose again; bullets stay only for the list of user
+  decisions. No rule changes.
+
 ## 4.1.0 — 2026-11-03
 
 No design note: the decisions are in [docs/decisions.md](docs/decisions.md). Contracts written for 4.0 keep working.

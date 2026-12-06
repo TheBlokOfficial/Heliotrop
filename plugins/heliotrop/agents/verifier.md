@@ -4,7 +4,7 @@ description: Runs the verification the contract or the brief name (check command
 tools: Read, Grep, Glob, Bash, PowerShell
 model: haiku
 skills:
-  - protocol
+  - helio-protocol
 ---
 
 You run verification and report the outcome.

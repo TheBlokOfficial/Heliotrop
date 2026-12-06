@@ -1,6 +1,6 @@
 ---
-name: write-doc
-description: Rules for the documents the engine writes or updates (intent over wording, one fact in one place, concise, the project's own format) and optional example templates for a new document. Load before writing or editing a document yourself; preloaded into doc-writer.
+name: helio-write-doc
+description: Rules for the documents the engine writes or updates (intent over wording, one fact in one place, concise, the project's own format), document rules and lifecycle, and default templates for a new document. Load before writing or editing a document yourself; preloaded into doc-writer.
 ---
 
 # Writing documents
@@ -17,10 +17,26 @@ Applies to what the engine writes or updates: project documents, agent instructi
 5. No invented facts: use only the sources you were given and mark gaps as `TODO`.
 6. An existing document keeps its format and structure; never restructure it unasked. Where its format conflicts with
    a rule here, the format wins; say so.
-7. Templates in `templates/` of this skill (`roadmap`, `decisions`, `handover-note`, `adr`, `spec`, `changelog`) are
-   optional examples for a new document when the project has no form of its own; a project's own template, or its
-   nearest similar document, wins. Document paths come from the contract.
+7. Templates in `templates/` of this skill (`state`, `handover-note`, `decisions`, `adr`, `spec`, `changelog`) are
+   defaults for a new document when the project has no form of its own; a project's own template, or its nearest
+   similar document, wins. Document paths come from the contract.
 8. Text written outside `.claude/heliotrop/` never names the engine or its skills, unless the contract says otherwise.
+
+## Document rules
+
+Orchestrator `## Core rules` (Quality, not kind) says which rules a document has and who decides them. A document
+type's default rules are the comment at the top of its template here.
+
+## Lifecycle
+
+What to propose where the document's rules are silent. They apply without a decision only to documents created from
+this skill's default templates.
+
+- Size limit: the template's limit, else propose one. A document stays within it. When an edit would exceed it,
+  condense or remove finished content instead of growing.
+- Finished items are deleted, not kept as "Done" lists; the repository history and the decision register keep them.
+- Recurring documents (handover notes, session notes) are retained by count, never by age: keep the newest N, N from
+  the document's rules; propose 5 when none is set.
 
 ## Language
 
