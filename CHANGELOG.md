@@ -3,6 +3,16 @@
 <!-- Changes visible to users of the engine, newest version first. Versions before 1.0.0 (the `stack` plugin, 0.1.0 to
 0.8.0) are described in the git log. -->
 
+## 4.3.1 — 2026-12-06
+
+No design note. Upgrade: no setup run needed; the contract format is unchanged.
+
+### Changed
+
+- The handover note is a single file the next session consumes: `helio-end` deletes the note the session started from
+  and writes a new one only when work is in flight, a trap or an open decision remains. Session start reads the note
+  if one exists; no note means nothing carries over and the work starts from the queue. The default template no longer
+  keeps the newest N notes.
 ## 4.3.0 — 2026-12-06
 
 No design note: the decisions are in [docs/decisions.md](docs/decisions.md). Upgrade: no setup run needed; the

@@ -5,6 +5,13 @@ adds the lasting decisions of a session. A changed decision gets a new entry
 that names the one it replaces; the old entry gets `Superseded by: <date> <title>`. Entries before 2026-10-30 were
 reconstructed from commit messages; their source is the commit. -->
 
+## 2026-12-06: The handover note is a single consumed file
+
+- Decision: the handover note is one file the next session consumes. The session deletes the note it started from at
+  its end and writes a new one only when work is in flight, a trap or an open decision remains. No note means nothing
+  carries over: start from the queue.
+- Why: with notes written only when work stayed in flight and the newest N kept, a session that left nothing in flight
+  was followed by one that read a stale "newest" note.
 ## 2026-12-06: Lean core documents: engine mechanics only, the orchestrator as a lead
 
 - Decision: the engine imposes only the cooperation of user, orchestrator and subagents and its own mechanics (context

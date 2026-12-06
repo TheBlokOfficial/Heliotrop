@@ -1,6 +1,6 @@
 ---
 name: helio-end
-description: Close a work session, or hand the work to a new one. Runs a checklist driven by the project's document rules: works off small leftovers, applies the rules of each document the work touched, updates the state document's queue and the decision record, runs the project's end steps, reports, and writes a handover note with the resume phrase when the handover notes' declared rule calls for one (default: the work continues, or traps or open decisions remain). Use when the session's work is done, the user ends it or wants to continue in a new session, or at the main-context hard point.
+description: Close a work session, or hand the work to a new one. Runs a checklist driven by the project's document rules: works off small leftovers, applies the rules of each document the work touched, updates the state document's queue and the decision record, runs the project's end steps, reports, and writes a handover note with the resume phrase when the handover notes' declared rule calls for one (default: work in flight, a trap or an open decision remains; the session deletes the note it started from). Use when the session's work is done, the user ends it or wants to continue in a new session, or at the main-context hard point.
 ---
 
 # End a session
@@ -12,7 +12,7 @@ write follows the rules each document has in the contract `## Documents` and `he
 
 Dispatch no new agents and collect the running ones first. Then judge whether the work continues (something is left
 to do, the main-context hard point was reached, or the user wants to carry on in a new session) and whether the
-handover notes' "when to add" rule calls for a handover (step 6).
+handover note's "when to add" rule calls for a handover (step 6).
 
 ## Checklist
 
@@ -30,12 +30,13 @@ handover notes' "when to add" rule calls for a handover (step 6).
    architecture, interfaces, conventions, direction) in its format.
 5. End steps: run the ones the contract `## Workflow` names; commit and push only as the contract
    (`## Workflow`, `## User decisions`) and the orchestrator `## Core rules` (The user decides) allow.
-6. Handover: when the handover notes' declared "when to add" rule calls for one (default: the work continues (work
-   in flight), or traps or open decisions remain), write it as their declared rules say (default content:
-   `heliotrop:helio-write-doc` `templates/handover-note.md`), with the resume phrase. Where the contract maps handover
-   notes, write a new note there and apply their declared retention; without declared rules delete none and propose rules as in step 2 (the
-   default retention applies only to a place created from the default template). Otherwise replace the
-   `## Handover` section of `.claude/heliotrop/state.md`, leaving the other sections as they are.
+6. Handover: the note is consumed. Delete the note the session started from (it is spent), then, when the handover
+   note's declared "when to add" rule calls for one (default: work in flight, a trap or an open decision remains),
+   write a new one as their declared rules say (default content: `heliotrop:helio-write-doc`
+   `templates/handover-note.md`), with the resume phrase. Where the contract maps the handover note, write it there;
+   without declared rules propose rules as in step 2 and delete nothing (the default applies only to a place created
+   from the default template). Otherwise replace the `## Handover` section of `.claude/heliotrop/state.md`, leaving the
+   other sections as they are; with nothing to hand over, empty it.
 
 ## Report
 
@@ -46,4 +47,4 @@ When the work continues, add how to resume: start a new conversation (or `/clear
 by the handover's resume phrase, or `/helio-start` alone when there is no handover; the new session takes the queue's
 first item. Whenever a handover was written, give its path.
 
-Without a handover, `helio-end` writes no session file.
+Without a handover, `helio-end` writes no session file and leaves no note behind: the next session starts from the queue.

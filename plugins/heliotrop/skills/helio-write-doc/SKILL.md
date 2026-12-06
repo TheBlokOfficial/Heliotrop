@@ -35,8 +35,10 @@ this skill's default templates.
 - Size limit: the template's limit, else propose one. A document stays within it. When an edit would exceed it,
   condense or remove finished content instead of growing.
 - Finished items are deleted, not kept as "Done" lists; the repository history and the decision register keep them.
-- Recurring documents (handover notes, session notes) are retained by count, never by age: keep the newest N, N from
-  the document's rules; propose 5 when none is set.
+- The handover note is a single file the next session consumes: deleted at the end of the session that started from it,
+  rewritten only when something carries over.
+- Other recurring documents (session notes) are retained by count, never by age: keep the newest N, N from the
+  document's rules; propose 5 when none is set.
 
 ## Language
 

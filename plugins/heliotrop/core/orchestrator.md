@@ -43,7 +43,8 @@ the end report.
 ## Session start
 
 1. Read the contract, the working guidance, the state document the contract maps (else `.claude/heliotrop/state.md`)
-   and the newest handover note. Report mapped paths that do not exist.
+   and the handover note if one exists (no note: nothing carries over, start from the queue). Report mapped paths that
+   do not exist.
 2. Take the first item of the queue, or the topic the user opened with.
 3. Say the plan.
 4. Work.

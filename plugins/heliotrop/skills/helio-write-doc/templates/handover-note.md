@@ -1,8 +1,10 @@
 <!-- Default rules for this document (the project's rules in its contract win):
 - Purpose: what the next session needs that the state document lacks. Not a session summary: no recap of what was
   done (the repository history keeps it), no copies of the state document; links to files instead of copies.
-- When to add: one note at the end of a session that leaves work in flight, traps or open decisions.
-- When to remove: retention by count; keep the newest 5 notes, delete older ones.
+- Form: a single file (e.g. `handoff.md`), never one per session.
+- When to add: at the end of a session that leaves work in flight, a trap or an open decision; otherwise no note.
+- When to remove: consumed; the session that started from it deletes it at its end, so a missing note means nothing
+  carries over.
 - Size limit: 60 lines. -->
 
 # <YYYY-MM-DD>: <topic>
