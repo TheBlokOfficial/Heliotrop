@@ -39,7 +39,7 @@ hook changed.
 Direction, design decisions, releases and version bumps, commits, push.
 
 ## Overrides
-<!-- Only values that differ from the defaults, each at the start of a line: "context-budget: <tokens>", "main-context: <notice> / <hard>". -->
+<!-- Only values that differ from the defaults, each at the start of a line: "context-budget: <tokens>" or per model "context-budget: opus 150k, sonnet 100k" (a bare value covers other models), "main-context: <notice> / <hard>". An invalid line is ignored with a warning. -->
 
 ## Notes
 <!-- Free; anything else the engine should know. -->

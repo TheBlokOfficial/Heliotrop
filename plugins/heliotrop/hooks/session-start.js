@@ -61,7 +61,7 @@ function main() {
   const file = c.contractFile(projectDir);
   const points = c.readMainPoints(contract);
   const values = {
-    'context-budget': c.formatK(c.readBudget(contract)),
+    'context-budget': c.describeBudget(contract),
     'main-notice': c.formatK(points.notice),
     'main-hard': c.formatK(points.hard),
     'main-remind': c.formatK(c.MAIN_REMIND_STEP),

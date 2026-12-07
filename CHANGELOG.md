@@ -3,6 +3,16 @@
 <!-- Changes visible to users of the engine, newest version first. Versions before 1.0.0 (the `stack` plugin, 0.1.0 to
 0.8.0) are described in the git log. -->
 
+## 4.5.0 — 2026-12-07
+
+Upgrade: no setup run needed; existing `context-budget:` lines keep working.
+
+### Added
+- The subagent budget can be set per model in the contract `## Overrides`: `context-budget: opus 150k, sonnet 100k`.
+  A name matches when the subagent's model id (from its transcript) contains it; a bare value (`context-budget: 120k,
+  opus 150k`) covers the other models, else the default. The injected rules state the budgets in effect. A line with
+  any invalid item is ignored with a session-start warning and the default applies.
+
 ## 4.4.0 — 2026-12-06
 
 No design note: the decision is in [docs/decisions.md](docs/decisions.md). Upgrade: no setup run needed; the

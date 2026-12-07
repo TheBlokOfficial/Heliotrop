@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-// Defaults; a contract overrides the first three with `context-budget:` and `main-context:`.
+// Defaults; a contract overrides the first three with `context-budget:` (one value or per model) and `main-context:`.
 const DEFAULT_BUDGET = 100000; // subagent budget
 const DEFAULT_MAIN_NOTICE = 160000; // main context: notice point
 const DEFAULT_MAIN_HARD = 200000; // main context: hard point
@@ -74,11 +74,22 @@ function parseTokens(s) {
 const BUDGET_LINE = /^context-budget:[ \t]*([^\r\n#]*)/m;
 const MAIN_LINE = /^main-context:[ \t]*([^\r\n#]*)/m;
 
-// The value of a `context-budget:` line; NaN when the line is absent or invalid.
+// The parsed `context-budget:` line: { all, models: [{ name, tokens }] } (`all` NaN when no bare value); null when the
+// line is absent or any item is invalid. Items are comma-separated: a bare `<tokens>` for every model, or
+// `<model> <tokens>` for the models whose id contains <model> (e.g. `opus 150k, sonnet 100k`).
 function budgetValue(contract) {
   const m = String(contract || '').match(BUDGET_LINE);
-  const n = m ? parseTokens(m[1]) : NaN;
-  return n > 0 ? n : NaN;
+  if (!m) return null;
+  const out = { all: NaN, models: [] };
+  for (const item of m[1].split(',').map((s) => s.trim())) {
+    const pm = item.match(/^([a-z][a-z0-9._-]*)\s+(\S+)$/i);
+    const n = parseTokens(pm ? pm[2] : item);
+    if (!(n > 0)) return null;
+    if (pm) out.models.push({ name: pm[1].toLowerCase(), tokens: n });
+    else if (out.all > 0) return null;
+    else out.all = n;
+  }
+  return out;
 }
 
 // The pair of a `main-context: <notice> / <hard>` line; null when the line is absent or invalid.
@@ -91,10 +102,22 @@ function mainValue(contract) {
   return notice > 0 && hard >= notice ? { notice, hard } : null;
 }
 
-// `context-budget: <tokens>`; no contract text or no valid value gives the default.
-function readBudget(contract) {
-  const n = budgetValue(contract);
-  return n > 0 ? n : DEFAULT_BUDGET;
+// The subagent budget for a model id (e.g. `claude-opus-4-5`): the first `<model> <tokens>` item whose name the id
+// contains, else the bare value, else the default. No contract text or an invalid line gives the default.
+function readBudget(contract, model) {
+  const v = budgetValue(contract);
+  if (!v) return DEFAULT_BUDGET;
+  const id = String(model || '').toLowerCase();
+  const hit = id ? v.models.find((x) => id.includes(x.name)) : null;
+  return hit ? hit.tokens : v.all > 0 ? v.all : DEFAULT_BUDGET;
+}
+
+// The budget as the orchestrator rules state it: `100k`, or `150k for opus, 100k for sonnet, 100k otherwise`.
+function describeBudget(contract) {
+  const v = budgetValue(contract);
+  if (!v || !v.models.length) return formatK(readBudget(contract));
+  return v.models.map((x) => `${formatK(x.tokens)} for ${x.name}`)
+    .concat(`${formatK(v.all > 0 ? v.all : DEFAULT_BUDGET)} otherwise`).join(', ');
 }
 
 // `main-context: <notice> / <hard>`; no contract text or no valid pair gives the defaults.
@@ -107,7 +130,7 @@ function invalidNumberLines(contract) {
   const text = String(contract || '');
   const bad = [];
   const b = text.match(BUDGET_LINE);
-  if (b && !(budgetValue(text) > 0)) bad.push(b[0].trim());
+  if (b && !budgetValue(text)) bad.push(b[0].trim());
   const m = text.match(MAIN_LINE);
   if (m && !mainValue(text)) bad.push(m[0].trim());
   return bad;
@@ -129,5 +152,5 @@ module.exports = {
   DEFAULT_BUDGET, DEFAULT_MAIN_NOTICE, DEFAULT_MAIN_HARD, MAIN_REMIND_STEP, WARN_AT, REMIND_EVERY, STATE_MAX_AGE_MS,
   STATE_DIR, CONTRACT, CONTRACT_3X, LEGACY_NOTES, RETURN_MAX_LINES, RETURN_MAX_CHARS, RETURN_FIELDS, ENGINE_AGENTS,
   readInput, startDir, findProjectDir, findLegacyDir, contractFile, readContract, parseTokens, readBudget,
-  readMainPoints, invalidNumberLines, readOnEdit, formatK,
+  describeBudget, readMainPoints, invalidNumberLines, readOnEdit, formatK,
 };

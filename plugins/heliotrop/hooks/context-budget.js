@@ -1,7 +1,8 @@
 // PostToolUse (every tool): context notices, each level said once. Only in projects with a contract
 // (.claude/heliotrop/contract.md, or the 3.x .claude/contract.md); elsewhere silent.
 // - Subagent: tells it when its context nears and passes the subagent budget (`context-budget:` in the contract),
-//   so it wraps up and returns `partial` instead of growing past it (helio-protocol skill, Budget item).
+//   so it wraps up and returns `partial` instead of growing past it (helio-protocol skill, Budget item). The budget
+//   may differ per model: the model id comes from the subagent's transcript.
 // - Main thread: notices at the `main-context:` points of the contract, then every further reminder step (the
 //   orchestrator's `## Core rules` say what to do).
 // The notices give the numbers and point to those rules. The numbers are in common.js. Never fails the call: always
@@ -28,8 +29,9 @@ function readTail(file, bytes) {
   }
 }
 
-// Usage of the last assistant turn, i.e. the context as the model saw it. The main thread skips sidechain entries.
-function lastUsage(file, skipSidechain) {
+// Message (usage and model id) of the last assistant turn, i.e. the context as the model saw it. The main thread skips
+// sidechain entries.
+function lastTurn(file, skipSidechain) {
   for (const bytes of TAIL_BYTES) {
     const tail = readTail(file, bytes);
     const lines = tail.text.split('\n');
@@ -39,7 +41,7 @@ function lastUsage(file, skipSidechain) {
       try { entry = JSON.parse(lines[i]); } catch (e) { continue; }
       if (!entry || entry.type !== 'assistant' || !entry.message || !entry.message.usage) continue;
       if (skipSidechain && entry.isSidechain === true) continue;
-      return entry.message.usage;
+      return entry.message;
     }
     if (tail.whole) break;
   }
@@ -85,8 +87,11 @@ function emit(model, user) {
 function runSubagent(input, contract) {
   const transcript = subagentTranscript(input);
   if (!transcript) return;
-  const budget = c.readBudget(contract);
-  const tokens = tokensOf(lastUsage(transcript, false));
+  const turn = lastTurn(transcript, false);
+  if (!turn) return;
+  // Per-model budgets match the model id the subagent's own transcript records.
+  const budget = c.readBudget(contract, turn.model);
+  const tokens = tokensOf(turn.usage);
   if (tokens < budget * WARN_AT) return;
 
   // Level 0 = warning; 1 = budget reached; 2, 3, ... = each further REMIND_EVERY share past it.
@@ -110,9 +115,9 @@ function runSubagent(input, contract) {
 
 function runMain(input, contract) {
   if (!input.transcript_path || !fs.existsSync(input.transcript_path)) return;
-  const usage = lastUsage(input.transcript_path, true);
-  if (!usage) return;
-  const tokens = tokensOf(usage);
+  const turn = lastTurn(input.transcript_path, true);
+  if (!turn) return;
+  const tokens = tokensOf(turn.usage);
   const { notice, hard } = c.readMainPoints(contract);
   const id = input.session_id || path.basename(input.transcript_path, '.jsonl');
   const sf = path.join(STATE_DIR, `main-${id}.json`);

@@ -31,7 +31,8 @@ never contains a project's paths, commands or documents.
 
 The numbers (subagent budget, main-context points, reminder step, warning share, state age, return limits) are set only in
 `hooks/common.js`. The rules the session receives show the values in effect for the project, including contract
-overrides.
+overrides; the subagent budget may be set per model (`context-budget: opus 150k, sonnet 100k`), matched against the
+model id in the subagent's transcript.
 
 ## Layout
 

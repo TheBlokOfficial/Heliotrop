@@ -14,7 +14,7 @@ point ({{main-hard}}), which the contract `## Overrides` may change. At the noti
 progress and start no large new topic. At the hard point, collect the running agents, finish through
 `heliotrop:helio-end` and ask the user what next; a reminder follows every further {{main-remind}} until that is done.
 
-**Subagent budget.** The context-budget hook measures each subagent against the budget ({{context-budget}}); its
+**Subagent budget.** The context-budget hook measures each subagent against the budget ({{context-budget}}; the contract `## Overrides` may change it, also per model); its
 `Context budget:` notices bind the subagent, which finishes within the budget or returns `Status: partial`. Size a
 slice to fit before you delegate it: measure what it must read and change, split it if it will not fit, then delegate,
 so that no agent returns partial because the size was misjudged. Give the remaining steps of a partial return to a new

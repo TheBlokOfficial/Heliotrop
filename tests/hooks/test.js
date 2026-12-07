@@ -202,6 +202,27 @@ function tests() {
   writeTranscript(agentS, [entry(usage(45000), true)]);
   r = run('context-budget.js', Object.assign({}, sub, { agent_id: 'sub', cwd: deepDir })); j = parse(r.out);
   check('contract found from a subdirectory cwd (context-budget)', j && /~45k tokens of the ~50k/.test(ctx(j)), ctx(j).slice(0, 90));
+  // Per-model budgets: the model id in the subagent's transcript picks the item; a bare value covers other models.
+  const modelDir = path.join(W, 'permodel');
+  writeContract(modelDir, '# Project contract\ncontext-budget: opus 150k, sonnet 60k, 40k\n');
+  const modelEntry = (tokens, model) => JSON.stringify({ type: 'assistant', isSidechain: true, message: { role: 'assistant', model, usage: usage(tokens) } });
+  [['opus', 'claude-opus-4-5', 130000, 150], ['sonnet', 'claude-sonnet-4-5', 55000, 60], ['haiku', 'claude-haiku-4-5', 35000, 40]]
+    .forEach(([id, model, tokens, budgetK]) => {
+      writeTranscript(path.join(W, 'proj', SID, 'subagents', `agent-pm-${id}.jsonl`), [modelEntry(tokens, model)]);
+      r = run('context-budget.js', Object.assign({}, sub, { agent_id: `pm-${id}`, cwd: modelDir })); j = parse(r.out);
+      check(`per-model budget: ${model} gets ${budgetK}k`, j && ctx(j).includes(`of the ~${budgetK}k slice budget`), ctx(j).slice(0, 90));
+    });
+  check('per-model budget without a bare value: other models get the default',
+    common.readBudget('context-budget: opus 150k\n', 'claude-sonnet-4-5') === DEFAULT_BUDGET &&
+    common.readBudget('context-budget: opus 150k\n', 'claude-opus-4-5') === 150000 &&
+    common.readBudget('context-budget: opus 150k\n') === DEFAULT_BUDGET, 'readBudget');
+  check('per-model budget: an invalid item voids the whole line',
+    common.readBudget('context-budget: opus 150k, sonnet lots\n', 'claude-opus-4-5') === DEFAULT_BUDGET &&
+    common.readBudget('context-budget: 50k, 60k\n') === DEFAULT_BUDGET &&
+    common.invalidNumberLines('context-budget: opus 150k, sonnet lots\n').length === 1, 'readBudget');
+  check('describeBudget states the per-model budgets',
+    common.describeBudget('context-budget: opus 150k, sonnet 100k\n') === `150k for opus, 100k for sonnet, ${K(DEFAULT_BUDGET)} otherwise`,
+    common.describeBudget('context-budget: opus 150k, sonnet 100k\n'));
   // Overrides are matched at line start only: an indented line does not count.
   const indentDir = path.join(W, 'indented');
   writeContract(indentDir, '# Project contract\n  context-budget: 50k\n  main-context: 10k / 20k\n');
