@@ -47,6 +47,8 @@ gives: propose them from what the survey shows, else from the defaults of `helio
 comment at the top of each template);
 the project's own templates win. When the project has no state document or no place for handover notes, propose them
 from the defaults (`templates/state.md`, `templates/handover-note.md`) as the orchestrator `## Core rules` (Documents) say.
+Map the handover note's path explicitly in `## Documents` (found by name search when the project already has one), so
+a session start never has to guess where it lives.
 An existing contract: review it against the survey, propose rules for mapped documents that lack them, and propose
 changes; never overwrite it without approval.
 

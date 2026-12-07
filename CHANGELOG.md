@@ -3,6 +3,17 @@
 <!-- Changes visible to users of the engine, newest version first. Versions before 1.0.0 (the `stack` plugin, 0.1.0 to
 0.8.0) are described in the git log. -->
 
+## 4.5.1 — 2026-12-07
+
+Upgrade: no setup run needed; an existing contract works as before, but `helio-init` now proposes mapping the handover
+path in it.
+
+### Fixed
+
+- The session start no longer assumes the handover note sits in the repository root: it takes the path from the
+  contract or the document map the contract points to (relative to the document that declares it), and with no path
+  mapped searches the repository by name (`**/handoff*.md`, `**/handover*.md`) before concluding there is none.
+  `helio-init` maps the handover path explicitly in the contract.
 ## 4.5.0 — 2026-12-07
 
 Upgrade: no setup run needed; existing `context-budget:` lines keep working.
