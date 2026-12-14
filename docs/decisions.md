@@ -5,6 +5,14 @@ adds the lasting decisions of a session. A changed decision gets a new entry
 that names the one it replaces; the old entry gets `Superseded by: <date> <title>`. Entries before 2026-10-30 were
 reconstructed from commit messages; their source is the commit. -->
 
+## 2026-12-14: Agent model set by the contract, applied by a hook
+
+- Decision: the contract `## Overrides` line `agent-model: <agent> <model>, ..., default <model>` sets the model of
+  engine agents; a PreToolUse hook on the Agent tool adds it to a call that gives no `model` (explicit wins, invalid or
+  missing line changes nothing). The frontmatter model stays the default.
+- Reason: the frontmatter model cannot be changed per project, and relying on the orchestrator to pass `model` on
+  every call failed whenever it forgot.
+- Source: Heliotrop 4.6.0
 ## 2026-12-06: Fixed return skeleton with a hard limit
 
 - Decision: a subagent returns a fixed skeleton of one-line fields, each always present (`none` when empty): Status,

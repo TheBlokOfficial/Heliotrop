@@ -3,6 +3,19 @@
 <!-- Changes visible to users of the engine, newest version first. Versions before 1.0.0 (the `stack` plugin, 0.1.0 to
 0.8.0) are described in the git log. -->
 
+## 4.6.0 — 2026-12-14
+
+Upgrade: no setup run needed; without an `agent-model:` line nothing changes.
+
+### Added
+
+- The model of each engine agent can be set in the contract `## Overrides`: `agent-model: researcher sonnet, verifier
+  sonnet, default opus`. Items are `<agent> <model>` (short agent name) and an optional `default <model>` for the agents
+  not named. A new PreToolUse hook on the Agent tool adds the model to a call to `heliotrop:<name>` that gives none, so
+  the orchestrator no longer has to pass it; an explicit `model` in the call wins. With no override, no contract or an
+  invalid line the call is unchanged (the hook never blocks and grants no permission). The context-budget hook already
+  measures the model the subagent runs on, so it sees the override. Session start warns about an invalid line.
+
 ## 4.5.1 — 2026-12-07
 
 Upgrade: no setup run needed; an existing contract works as before, but `helio-init` now proposes mapping the handover

@@ -63,7 +63,7 @@ changes; never overwrite it without approval.
 - 2.x project notes (`.claude/project.md`) or a 1.x contract (`.claude/project.md` with key lines such as
   `context-budget:`, a `## Pipeline` or `## Definition of done` heading): project facts, conventions and always/never
   rules go to the project's own files (such as CLAUDE.md) unless they already state them; the conversation language,
-  workflow, checks, documents, user decisions and overrides (`context-budget:`, `main-context:`, `on-edit:`) go to the
+  workflow, checks, documents, user decisions and overrides (`context-budget:`, `main-context:`, `agent-model:`, `on-edit:`) go to the
   contract. Drop 1.x sections the contract does not have, and default values.
 
 ## Writing

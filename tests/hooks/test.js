@@ -412,6 +412,40 @@ function tests() {
   r = run('return-format.js', noMsg); j = parse(r.out);
   check('return-format: reads the return from the agent transcript', j && j.decision === 'block', r.out.slice(0, 120));
 
+  // agent-model: the contract's `agent-model:` sets the model of an engine agent called without one.
+  const amDir = path.join(W, 'agentmodel');
+  writeContract(amDir, '# Project contract\nagent-model: researcher sonnet, verifier Sonnet, default opus # note\n');
+  const amBad = path.join(W, 'agentmodel-bad');
+  writeContract(amBad, '# Project contract\nagent-model: researcher sonnet, nosuchagent opus\n');
+  const amNone = path.join(W, 'agentmodel-none');
+  writeContract(amNone, '# Project contract\ncontext-budget: 50k\n');
+  const call = (cwd, input) => run('agent-model.js', { session_id: SID, cwd, hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: input });
+  const brief = { subagent_type: 'heliotrop:researcher', description: 'd', prompt: 'p' };
+  r = call(amDir, brief); j = parse(r.out);
+  const upd = j && j.hookSpecificOutput;
+  check('agent-model: override applied, rest of the input kept',
+    upd && upd.hookEventName === 'PreToolUse' && upd.updatedInput.model === 'sonnet' && upd.updatedInput.prompt === 'p' &&
+    upd.updatedInput.subagent_type === brief.subagent_type && r.code === 0, r.out);
+  check('agent-model: grants no permission decision', upd && !('permissionDecision' in upd), r.out);
+  r = call(amDir, Object.assign({}, brief, { subagent_type: 'heliotrop:verifier' })); j = parse(r.out);
+  check('agent-model: the model value is case-folded', j && j.hookSpecificOutput.updatedInput.model === 'sonnet', r.out);
+  r = call(amDir, Object.assign({}, brief, { subagent_type: 'heliotrop:reviewer' })); j = parse(r.out);
+  check('agent-model: default covers an agent not named', j && j.hookSpecificOutput.updatedInput.model === 'opus', r.out);
+  r = call(amDir, Object.assign({}, brief, { model: 'haiku' }));
+  check('agent-model: an explicit model wins', silent(r), `out='${r.out}'`);
+  r = call(amDir, Object.assign({}, brief, { subagent_type: 'general-purpose' }));
+  check('agent-model: a non-engine agent is untouched', silent(r), `out='${r.out}'`);
+  r = call(amNone, brief);
+  check('agent-model: no override leaves the input unchanged', silent(r), `out='${r.out}'`);
+  r = call(bareDir, brief);
+  check('agent-model: no contract leaves the input unchanged', silent(r), `out='${r.out}'`);
+  r = call(amBad, brief);
+  check('agent-model: a malformed line leaves the input unchanged', silent(r), `out='${r.out}'`);
+  r = run('session-start.js', { session_id: SID, cwd: amBad, hook_event_name: 'SessionStart' }); j = parse(r.out);
+  check('agent-model: session start warns about a malformed line', j && /Contract line ignored.*agent-model:/.test(ctx(j)), r.out.slice(0, 120));
+  r = run('agent-model.js', { cwd: amDir, tool_name: 'Agent' });
+  check('agent-model: input without tool_input is silent', silent(r), `out='${r.out}'`);
+
   // The plugin version equals the newest version heading of the CHANGELOG.
   const version = (readJson(path.join(REPO, 'plugins', 'heliotrop', '.claude-plugin', 'plugin.json')) || {}).version;
   const heading = (fs.readFileSync(path.join(REPO, 'CHANGELOG.md'), 'utf8').match(/^## (\d+\.\d+\.\d+)\b/m) || [])[1];

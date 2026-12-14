@@ -92,6 +92,40 @@ function budgetValue(contract) {
   return out;
 }
 
+const AGENT_MODEL_LINE = /^agent-model:[ \t]*([^\r\n#]*)/m;
+
+// The parsed `agent-model:` line: { agents: { <name>: model }, default } (`default` '' when absent); null when the line
+// is absent or any item is invalid. Items are comma-separated `<agent> <model>` (an engine agent's short name) or
+// `default <model>` for the engine agents not named; a model is an alias or id the Agent tool accepts, e.g. `sonnet`.
+function agentModelValue(contract) {
+  const m = String(contract || '').match(AGENT_MODEL_LINE);
+  if (!m) return null;
+  const out = { agents: {}, default: '' };
+  for (const item of m[1].split(',').map((s) => s.trim())) {
+    const pm = item.match(/^([a-z][a-z-]*)\s+([a-z][a-z0-9._-]*)$/i);
+    if (!pm) return null;
+    const name = pm[1].toLowerCase();
+    const model = pm[2].toLowerCase();
+    if (name === 'default') {
+      if (out.default) return null;
+      out.default = model;
+    } else {
+      if (!ENGINE_AGENTS.includes(name) || out.agents[name]) return null;
+      out.agents[name] = model;
+    }
+  }
+  return out;
+}
+
+// The model the contract sets for an engine agent (short name, e.g. `researcher`): its own item, else `default`;
+// '' when there is no contract text, no valid line or no item for it.
+function readAgentModel(contract, agent) {
+  const v = agentModelValue(contract);
+  if (!v) return '';
+  const name = String(agent || '').toLowerCase();
+  return ENGINE_AGENTS.includes(name) ? v.agents[name] || v.default : '';
+}
+
 // The pair of a `main-context: <notice> / <hard>` line; null when the line is absent or invalid.
 function mainValue(contract) {
   const m = String(contract || '').match(MAIN_LINE);
@@ -133,6 +167,8 @@ function invalidNumberLines(contract) {
   if (b && !budgetValue(text)) bad.push(b[0].trim());
   const m = text.match(MAIN_LINE);
   if (m && !mainValue(text)) bad.push(m[0].trim());
+  const a = text.match(AGENT_MODEL_LINE);
+  if (a && !agentModelValue(text)) bad.push(a[0].trim());
   return bad;
 }
 
@@ -152,5 +188,5 @@ module.exports = {
   DEFAULT_BUDGET, DEFAULT_MAIN_NOTICE, DEFAULT_MAIN_HARD, MAIN_REMIND_STEP, WARN_AT, REMIND_EVERY, STATE_MAX_AGE_MS,
   STATE_DIR, CONTRACT, CONTRACT_3X, LEGACY_NOTES, RETURN_MAX_LINES, RETURN_MAX_CHARS, RETURN_FIELDS, ENGINE_AGENTS,
   readInput, startDir, findProjectDir, findLegacyDir, contractFile, readContract, parseTokens, readBudget,
-  describeBudget, readMainPoints, invalidNumberLines, readOnEdit, formatK,
+  describeBudget, readAgentModel, readMainPoints, invalidNumberLines, readOnEdit, formatK,
 };

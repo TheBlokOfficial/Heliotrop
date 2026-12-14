@@ -2,7 +2,8 @@
 // (.claude/heliotrop/contract.md, or the 3.x .claude/contract.md); elsewhere silent.
 // - Subagent: tells it when its context nears and passes the subagent budget (`context-budget:` in the contract),
 //   so it wraps up and returns `partial` instead of growing past it (helio-protocol skill, Budget item). The budget
-//   may differ per model: the model id comes from the subagent's transcript.
+//   may differ per model: the model id comes from the subagent's transcript, i.e. the model it actually runs on
+//   (including one set by the contract's `agent-model:` through the agent-model hook).
 // - Main thread: notices at the `main-context:` points of the contract, then every further reminder step (the
 //   orchestrator's `## Core rules` say what to do).
 // The notices give the numbers and point to those rules. The numbers are in common.js. Never fails the call: always

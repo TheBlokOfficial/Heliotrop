@@ -20,6 +20,9 @@ slice to fit before you delegate it: measure what it must read and change, split
 so that no agent returns partial because the size was misjudged. Give the remaining steps of a partial return to a new
 slice.
 
+**Agent models.** Each engine agent has a model of its own; the contract `## Overrides` may change it (`agent-model:`),
+and a hook applies it to a call without `model`. Pass `model` only to differ from that for one call.
+
 **Tasks.** Anything that needs reading, searching, running or editing is a task you delegate: a brief, a subagent, its
 report, your decision. Your context is re-sent on every turn, and a small lookup can grow unnoticed and flood it, while
 a brief and a report cost little. Yourself, you answer from what is already in your context, read and edit the

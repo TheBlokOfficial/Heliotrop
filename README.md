@@ -32,7 +32,9 @@ never contains a project's paths, commands or documents.
 The numbers (subagent budget, main-context points, reminder step, warning share, state age, return limits) are set only in
 `hooks/common.js`. The rules the session receives show the values in effect for the project, including contract
 overrides; the subagent budget may be set per model (`context-budget: opus 150k, sonnet 100k`), matched against the
-model id in the subagent's transcript.
+model id in the subagent's transcript. The model of each engine agent can be set the same way
+(`agent-model: researcher sonnet, verifier sonnet, default opus`; `default` covers the agents not named); the Agent-call
+hook applies it to a call that gives no `model`. An explicit `model` in the call wins.
 
 ## Layout
 
@@ -44,7 +46,7 @@ plugins/heliotrop/
   core/working.md                     working guidance, read at session start
   agents/                             researcher, implementer, test-writer, reviewer, doc-writer, verifier
   skills/                             see Skills; helio-write-doc/templates/ holds the default state and handover templates
-  hooks/                              SessionStart, PostToolUse, SubagentStop and Stop hooks (Node.js); common.js holds the numbers
+  hooks/                              SessionStart, PreToolUse (Agent), PostToolUse, SubagentStop and Stop hooks (Node.js); common.js holds the numbers
 tests/hooks/test.js                   hook smoke test on synthetic input
 build.bat, build.ps1                  packs the plugin into build/
 build/heliotrop-<version>.zip         packed plugin, rebuilt with every release
@@ -69,14 +71,15 @@ and `helio-end` without a contract point to `/heliotrop:helio-init`.
 
 | Hook | Does |
 |---|---|
-| SessionStart | In a project with a contract: injects the orchestrator rules with the numbers and the absolute paths of the contract and the working guidance filled in (the contract itself is read in session-start step 1, not injected); warns about a number line that is present but invalid (its default applies); notes a contract that is empty or unreadable; with a 3.x contract adds a line asking to run `/heliotrop:helio-init`; resets the main-context notices after a compaction; deletes budget state past its age limit. Without a contract: silent, or the single legacy line for 2.x notes. |
+| SessionStart | In a project with a contract: injects the orchestrator rules with the numbers and the absolute paths of the contract and the working guidance filled in (the contract itself is read in session-start step 1, not injected); warns about a `context-budget:`, `main-context:` or `agent-model:` line that is present but invalid (its default applies); notes a contract that is empty or unreadable; with a 3.x contract adds a line asking to run `/heliotrop:helio-init`; resets the main-context notices after a compaction; deletes budget state past its age limit. Without a contract: silent, or the single legacy line for 2.x notes. |
+| PreToolUse, Agent | For a call to an engine agent (`heliotrop:<name>`) that gives no `model`: sets the model from the contract's `agent-model:` line by returning the input with `model` added (`updatedInput`). An explicit `model` wins; with no line, no item for the agent, no contract or an invalid line the call is unchanged. Never blocks and grants no permission. |
 | PostToolUse, Edit/Write | Runs the contract's `on-edit:` command for the edited file, passed in the `ON_EDIT_FILE` environment variable, never interpolated into the command; the command times out before the hook. A failure is reported back (`On-edit check failed for <file>`). |
 | PostToolUse, every tool | Main-context and subagent-budget notices, prefixed `Main context:` and `Context budget:`. |
 | Stop | In a project with a contract, copies the session's transcripts to `~/.claude/heliotrop-archive/`. |
 
 ## Agents
 
-| Agent | Model | Role |
+| Agent | Model (default) | Role |
 |---|---|---|
 | `heliotrop:researcher` | haiku | search and heavy reading; writes a note only where the brief names a path |
 | `heliotrop:implementer` | sonnet | one scoped change plus its checks; on request reproduces and diagnoses a defect without fixing it |
@@ -85,7 +88,7 @@ and `helio-end` without a contract point to `/heliotrop:helio-init`.
 | `heliotrop:doc-writer` | sonnet | documents at the path the brief names, in the project's own form and language |
 | `heliotrop:verifier` | haiku | runs checks or a checklist, reports the outcome |
 
-Subagents never commit.
+The model is the agent's frontmatter default; the contract's `agent-model:` overrides it per project. Subagents never commit.
 
 ## Install
 
