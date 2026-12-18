@@ -4,6 +4,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const c = require('./common');
+const { tiers, aliasOf } = require('./codex-agents');
 
 const home = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
 const stateDir = path.join(home, 'heliotrop-context');
@@ -161,7 +162,9 @@ function notice(data, input, contract) {
   const latest = thread?.latest;
   if (!latest || latest.turn !== input.turn_id || (id !== 'root' && !data.roles[id])) return;
   if (thread.file && transcript(input) && thread.file !== transcript(input)) return;
-  const result = c.contextNotice(contract, latest.tokens, id !== 'root', latest.model, thread.level);
+  // Contract budgets are keyed by Claude alias: translate a Codex model id through the tier table.
+  const alias = aliasOf(tiers(path.resolve(__dirname, '..')), latest.model);
+  const result = c.contextNotice(contract, latest.tokens, id !== 'root', alias ? latest.model + ' ' + alias : latest.model, thread.level);
   if (result) thread.level = result.level;
   return result;
 }

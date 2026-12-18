@@ -49,4 +49,22 @@ function sync(pluginRoot, home) {
   return { changed, unmanaged };
 }
 
-module.exports = { sync };
+// The tier table written by the build (`agent-tiers.json`): { tiers: { <alias>: { tier, model, effort } }, roles }.
+// null when absent or unreadable.
+function tiers(pluginRoot) {
+  try {
+    const data = JSON.parse(fs.readFileSync(path.join(pluginRoot, 'agent-tiers.json'), 'utf8'));
+    return data && typeof data.tiers === 'object' && data.tiers && typeof data.roles === 'object' ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+// The Claude alias (haiku, sonnet, opus) a model name or id contains: contract names and Codex ids alike.
+function aliasOf(table, name) {
+  const id = String(name || '').toLowerCase();
+  if (!table || !id) return '';
+  return Object.keys(table.tiers).find(alias => id.includes(alias) || id.includes(table.tiers[alias].model.toLowerCase())) || '';
+}
+
+module.exports = { sync, tiers, aliasOf };

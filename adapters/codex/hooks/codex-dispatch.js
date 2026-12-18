@@ -23,9 +23,10 @@ function startup(input, project, contract) {
       start.user += '\nHeliotrop could not initialize context and report tracking.';
     }
     // Put the routing note first: the host may cut the end of an over-long startup context.
-    let note = 'Codex: spawn each engine role (' + c.ENGINE_AGENTS.join(', ') + ') as agent_type heliotrop-<role> ' +
+    const table = agents.tiers(root);
+    let note = 'Codex: spawn each engine role (' + c.ENGINE_AGENTS.join(', ') + ') as agent_type heliotrop-<role>-<tier> ' +
       'with a self-contained brief, WITHOUT forking the conversation history (a full fork rejects agent_type ' +
-      'and uses the parent model). Pass no model. Start the brief with HELIOTROP_ROLE=<role> on its own line ' +
+      'and uses the parent model). Never pass a model parameter. Start the brief with HELIOTROP_ROLE=<role> on its own line ' +
       'and tell it to read ' + path.join(root, 'roles', '<role>.md') + ' and ' +
       path.join(root, 'skills', 'helio-protocol', 'SKILL.md') + '. ' +
       'Check the report yourself if automatic validation is unavailable. At most one correction in total, ' +
@@ -39,11 +40,18 @@ function startup(input, project, contract) {
     } catch {
       note += 'Role models could not be installed; spawn without agent_type this session.\n';
     }
-    if (c.ENGINE_AGENTS.some(role => c.readAgentModel(contract, role))) {
-      const warning = 'In Codex the roles use the packaged role models; contract agent-model overrides apply only in Claude Code.';
-      note += warning + '\n';
-      start.user = [start.user, warning].filter(Boolean).join('\n');
+    note += 'Contract model names map to variants: haiku->-light, sonnet->-standard, opus->-strong (also model ids ' +
+      'containing them). Where the contract or the orchestrator rules say to pass a model (even "Pass a model for an ' +
+      'explicit choice"), choose the variant instead; agent-model overrides are supported here. Without a contract ' +
+      'choice use the role\'s default tier';
+    if (table) {
+      const defaults = c.ENGINE_AGENTS.map(role => {
+        const alias = agents.aliasOf(table, c.readAgentModel(contract, role)) || table.roles[role];
+        return table.tiers[alias] ? role + ' ' + table.tiers[alias].tier : '';
+      }).filter(Boolean);
+      if (defaults.length) note += ': ' + defaults.join(', ');
     }
+    note += '.\n';
     start.context = note + '\n' + start.context;
   }
   return output(input.hook_event_name, start.context, start.user);

@@ -19,9 +19,12 @@ before its check runs.
 - Codex uses native subagents with shared role briefs and the report protocol. Automatic report correction
   depends on agent identification. Context notices require attributable input measurements, and transcript
   archiving depends on paths supplied by the host. Configured model overrides remain automatic in Claude Code.
-- In Codex, engine roles run as custom agents (`heliotrop-<role>`) with a per-role model and reasoning effort
-  instead of inheriting the parent model. The build generates them from `adapters/codex/agent-models.json`, and a
-  session-start hook syncs them to `~/.codex/agents/`. Uninstall leaves them; delete `heliotrop-*.toml` by hand.
+- In Codex, engine roles run as custom agents instead of inheriting the parent model: each role in three tier
+  variants (`heliotrop-<role>-light|standard|strong`, from `adapters/codex/agent-models.json`), synced by a
+  session-start hook to `~/.codex/agents/`. Claude model names in a contract map to tiers (haiku light, sonnet
+  standard, opus strong): the start note translates them and gives each role's default tier from `agent-model:`, and
+  `context-budget:` entries keyed by alias apply to Codex model ids. Uninstall leaves the agents; delete
+  `heliotrop-*.toml` by hand.
 - On-edit commands now require local approval for the project and exact command on both hosts. Codex checks
   successful `apply_patch` additions, updates and move destinations.
 

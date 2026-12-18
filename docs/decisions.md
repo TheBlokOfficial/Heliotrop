@@ -5,6 +5,21 @@ adds the lasting decisions of a session. A changed decision gets a new entry
 that names the one it replaces; the old entry gets `Superseded by: <date> <title>`. Entries before 2026-10-30 were
 reconstructed from commit messages; their source is the commit. -->
 
+## 2026-12-18: Codex model tiers translate contract model names
+
+- Decision: the Claude aliases are tiers: haiku = light, sonnet = standard, opus = strong. The Codex build generates
+  each role in three variants `heliotrop-<role>-light|standard|strong` (model and effort from the tier table
+  `adapters/codex/agent-models.json`) and drops the unsuffixed files; the sync removes the stale marked ones. The Codex
+  start note maps contract model names (and ids containing them) to variants, tells the orchestrator never to pass a
+  model parameter, and gives each role's default tier from the contract's `agent-model:` line, else its Claude
+  frontmatter model. Codex budgets translate the model id to its alias, so `context-budget: opus 160k, sonnet 100k`
+  applies. Claude behavior is unchanged.
+- Reason: contracts name Claude models in prose and overrides; Codex could not honor them, and its "pass no model"
+  rule conflicted with a contract that says to pass one.
+- Source: user decision for 5.0.0.
+- Supersedes in part 2026-12-18 Codex roles as custom agents with their own model (the unsuffixed agents and the
+  Claude-only `agent-model:`).
+
 ## 2026-12-18: Engine area stays in .claude/heliotrop, CLAUDE.md as the only instruction file
 
 - Decision: the engine area in projects stays `.claude/heliotrop/` as in 4.x; `.heliotrop/` is never used. Projects
@@ -26,6 +41,7 @@ reconstructed from commit messages; their source is the commit. -->
   agent files are the only reliable per-role route. Without them every subagent ran on the flagship model.
 - Source: user decision for 5.0.0.
 - Replaces the model inheritance in 2026-12-18 One engine, two local plugin exports.
+- Superseded in part by: 2026-12-18 Codex model tiers translate contract model names (the unsuffixed agents, `agent-model:` Claude-only)
 
 ## 2026-12-18: One engine, two local plugin exports
 

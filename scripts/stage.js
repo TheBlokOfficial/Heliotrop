@@ -112,6 +112,9 @@ validate(claude, false);
 
 const codex = sources('adapters/codex');
 const agentModels = JSON.parse(read(codex, 'agent-models.json'));
+const tierNames = Object.values(agentModels).map(e => e.tier);
+assert(tierNames.every(t => /^[a-z]+$/.test(t || '')) && new Set(tierNames).size === tierNames.length,
+  'agent-models.json: each entry needs a unique tier');
 for (const file of ['hooks/common.js', 'hooks/on-edit.js']) {
   assert(!codex.has(file), 'Duplicate shared hook: ' + file);
   read(claude, file);
@@ -137,14 +140,20 @@ for (const id of skills) {
     codex.set(dir + '/agents/openai.yaml', 'policy:\n  allow_implicit_invocation: false\n');
   }
 }
+const roleModels = {};
 for (const id of roles) {
   const file = 'agents/' + id + '.md';
   const { description, fields, body } = frontmatter(file, read(claude, file), id);
   codex.set('roles/' + id + '.md', portable('# ' + id + '\n\n' + description + '\n\n' + body));
   const claudeModel = fields.map(line => /^model: (\S+)$/.exec(line)?.[1]).find(Boolean);
-  codex.set('agents/heliotrop-' + id + '.toml',
-    agentToml({ id, description: portable(description), body: portable(body), claudeModel, version }, agentModels));
+  roleModels[id] = claudeModel;
+  for (const { tier } of Object.values(agentModels)) {
+    codex.set('agents/heliotrop-' + id + '-' + tier + '.toml',
+      agentToml({ id, description: portable(description), body: portable(body), claudeModel, version, tier }, agentModels));
+  }
 }
+// The hooks read the tier table and each role's default alias at runtime.
+codex.set('agent-tiers.json', json({ tiers: agentModels, roles: roleModels }));
 codex.delete('agent-models.json'); // Build input only.
 codex.set('plugin.json', json({
   $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',

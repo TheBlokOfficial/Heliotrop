@@ -80,12 +80,23 @@ function readJson(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } ca
 const silent = (r) => r.out === '' && r.err === '' && r.code === 0;
 const cleanJson = (r) => r.code === 0 && !r.err ? parse(r.out) : null;
 
+// The build's agent-tiers.json, for tests that assemble a plugin directory by hand.
+function writeTiers(plugin) {
+  const tiers = readJson(path.join(REPO, 'adapters', 'codex', 'agent-models.json'));
+  const roles = {};
+  for (const name of fs.readdirSync(path.join(path.dirname(HOOKS), 'agents'))) {
+    roles[name.replace(/\.md$/, '')] = /^model: (\S+)$/m.exec(fs.readFileSync(path.join(path.dirname(HOOKS), 'agents', name), 'utf8'))[1];
+  }
+  fs.writeFileSync(path.join(plugin, 'agent-tiers.json'), JSON.stringify({ tiers, roles }));
+}
+
 function codexTests() {
   const adapter = path.join(REPO, 'adapters', 'codex', 'hooks');
   const shared = path.dirname(HOOKS);
   const plugin = path.join(ROOT, 'Codex wtyczka żółć');
   const scripts = path.join(plugin, 'hooks');
   fs.cpSync(adapter, scripts, { recursive: true });
+  writeTiers(plugin);
   for (const name of ['common.js', 'on-edit.js']) fs.copyFileSync(path.join(HOOKS, name), path.join(scripts, name));
   for (const [source, target] of [['core', 'core'], ['agents', 'roles'], ['skills', 'skills']]) {
     fs.cpSync(path.join(shared, source), path.join(plugin, target), { recursive: true });
@@ -137,8 +148,9 @@ function codexTests() {
       context.includes(path.join(plugin, 'core', 'working.md')) && context.includes('HELIOTROP_ROLE=<role>') &&
       context.includes(path.join(plugin, 'roles', '<role>.md')) &&
       context.includes(path.join(plugin, 'skills', 'helio-protocol', 'SKILL.md')) && !context.includes('{{'), r.err || context.length);
-    check(`Codex ${source} reports unsupported model overrides and preserves permissions`,
-      /overrides apply only in Claude Code/.test(j?.systemMessage) && !('permissionDecision' in j.hookSpecificOutput) &&
+    check(`Codex ${source} no longer warns that model overrides are unsupported and preserves permissions`,
+      !/Claude Code/.test(j?.systemMessage || '') && !/only in Claude Code/.test(context) &&
+      !('permissionDecision' in j.hookSpecificOutput) &&
       !('updatedInput' in j.hookSpecificOutput), j?.systemMessage || r.err);
   }
   r = post('early');
@@ -344,49 +356,57 @@ function codexAgentTests() {
   const staged = spawnSync('node', [path.join(REPO, 'scripts', 'stage.js'), path.join(out, 'stage')], { encoding: 'utf8' });
   const pkg = path.join(out, 'stage', 'codex', 'plugins', 'heliotrop', 'agents');
   const names = fs.existsSync(pkg) ? fs.readdirSync(pkg).sort() : [];
-  const expected = { researcher: ['gpt-6-luna', 'low'], verifier: ['gpt-6-luna', 'low'],
-    implementer: ['gpt-6.2-sol', 'medium'], 'test-writer': ['gpt-6.2-sol', 'medium'],
-    'doc-writer': ['gpt-6.2-sol', 'medium'], reviewer: ['gpt-6.3-astra', 'high'] };
-  check('Codex staging yields 6 role TOMLs', staged.status === 0 && names.length === 6, staged.stderr || names);
-  const valid = Object.entries(expected).every(([role, [model, effort]]) => {
-    const t = fs.existsSync(pkg) && fs.readFileSync(path.join(pkg, `heliotrop-${role}.toml`), 'utf8');
+  const tierTable = { light: ['gpt-6-luna', 'low'], standard: ['gpt-6.2-sol', 'medium'], strong: ['gpt-6.3-astra', 'high'] };
+  const roleNames = ['doc-writer', 'implementer', 'researcher', 'reviewer', 'test-writer', 'verifier'];
+  check('Codex staging yields 18 role TOMLs (3 tier variants per role), none unsuffixed',
+    staged.status === 0 && names.length === 18 && names.every(n => /-(light|standard|strong)\.toml$/.test(n)), staged.stderr || names);
+  const valid = roleNames.every(role => Object.entries(tierTable).every(([tier, [model, effort]]) => {
+    const t = fs.existsSync(pkg) && fs.existsSync(path.join(pkg, `heliotrop-${role}-${tier}.toml`)) &&
+      fs.readFileSync(path.join(pkg, `heliotrop-${role}-${tier}.toml`), 'utf8');
     return t && t.startsWith(MARKER) && !t.includes('\r') &&
-      t.includes(`name = "heliotrop-${role}"\n`) && t.includes(`model = "${model}"\n`) &&
+      t.includes(`name = "heliotrop-${role}-${tier}"\n`) && t.includes(`model = "${model}"\n`) &&
       t.includes(`model_reasoning_effort = "${effort}"\n`) && /\ndescription = ".+"\n/.test(t) &&
       /\ndeveloper_instructions = '''\n[\s\S]+helio-protocol[\s\S]*\n'''\n$/.test(t) &&
       (t.match(/'''/g) || []).length === 2;
-  });
-  check('Codex role TOMLs carry the mapped model, effort and structure', valid, names);
+  }));
+  check('Codex role TOMLs carry the tier name, model, effort and structure', valid, names);
+  const tiersFile = readJson(path.join(out, 'stage', 'codex', 'plugins', 'heliotrop', 'agent-tiers.json'));
+  check('Codex staging ships the tier table and role default aliases',
+    tiersFile?.tiers?.opus?.tier === 'strong' && tiersFile.roles.reviewer === 'opus' && tiersFile.roles.researcher === 'haiku', tiersFile);
+  const mapOne = { haiku: { tier: 'light', model: 'm', effort: 'low' } };
   let threw = '';
-  try { agentToml({ id: 'x', description: 'd', body: 'b', claudeModel: 'mystery', version: '1' }, { haiku: { model: 'm', effort: 'low' } }); }
+  try { agentToml({ id: 'x', description: 'd', body: 'b', claudeModel: 'mystery', version: '1' }, mapOne); }
   catch (e) { threw = e.message; }
   check('Codex unknown Claude model alias fails the build', /mystery/.test(threw), threw);
   threw = '';
-  try { agentToml({ id: 'x', description: 'd', body: "a ''' b", claudeModel: 'haiku', version: '1' }, { haiku: { model: 'm', effort: 'low' } }); }
+  try { agentToml({ id: 'x', description: 'd', body: "a ''' b", claudeModel: 'haiku', version: '1' }, mapOne); }
   catch (e) { threw = e.message; }
   check('Codex role body with a literal delimiter fails the build', /delimiter/.test(threw), threw);
 
   const home = path.join(ROOT, 'codex-sync-home');
   const agents = path.join(home, 'agents');
   const snapshot = () => fs.existsSync(agents) ? fs.readdirSync(agents).sort() : [];
-  check('Codex agent sync writes all files to an empty home', sync(path.dirname(pkg), home).changed === 6 && snapshot().length === 6, snapshot());
+  check('Codex agent sync writes all files to an empty home', sync(path.dirname(pkg), home).changed === 18 && snapshot().length === 18, snapshot());
   check('Codex agent sync is idempotent', sync(path.dirname(pkg), home).changed === 0, '');
-  const reviewer = path.join(agents, 'heliotrop-reviewer.toml');
+  const reviewer = path.join(agents, 'heliotrop-reviewer-strong.toml');
   fs.appendFileSync(reviewer, '# local edit\n');
   check('Codex agent sync restores a changed file', sync(path.dirname(pkg), home).changed === 1 &&
-    fs.readFileSync(reviewer, 'utf8') === fs.readFileSync(path.join(pkg, 'heliotrop-reviewer.toml'), 'utf8'), '');
+    fs.readFileSync(reviewer, 'utf8') === fs.readFileSync(path.join(pkg, 'heliotrop-reviewer-strong.toml'), 'utf8'), '');
   fs.writeFileSync(path.join(agents, 'other.toml'), 'name = "other"\n');
   fs.writeFileSync(path.join(agents, 'heliotrop-x.toml'), 'name = "heliotrop-x"\n');
   fs.writeFileSync(path.join(agents, 'heliotrop-old.toml'), MARKER + '4.0.0\nname = "heliotrop-old"\n');
+  fs.writeFileSync(path.join(agents, 'heliotrop-reviewer.toml'), MARKER + '5.0.0\nname = "heliotrop-reviewer"\n');
   sync(path.dirname(pkg), home);
   check('Codex agent sync keeps foreign and unmarked files and removes a marked stale one',
     fs.existsSync(path.join(agents, 'other.toml')) && fs.existsSync(path.join(agents, 'heliotrop-x.toml')) &&
     !fs.existsSync(path.join(agents, 'heliotrop-old.toml')), snapshot());
+  check('Codex agent sync removes the marked unsuffixed role file of an earlier install',
+    !fs.existsSync(path.join(agents, 'heliotrop-reviewer.toml')) && snapshot().length === 20, snapshot());
 
   fs.writeFileSync(reviewer, 'name = "mine"\n');
   const kept = sync(path.dirname(pkg), home);
   check('Codex agent sync never overwrites an unmarked file of a packaged name',
-    fs.readFileSync(reviewer, 'utf8') === 'name = "mine"\n' && kept.unmanaged.join() === 'heliotrop-reviewer.toml', kept.unmanaged);
+    fs.readFileSync(reviewer, 'utf8') === 'name = "mine"\n' && kept.unmanaged.join() === 'heliotrop-reviewer-strong.toml', kept.unmanaged);
   threw = '';
   try { sync(path.dirname(pkg), 'relative-home'); } catch (e) { threw = e.message; }
   check('Codex agent sync rejects a relative home', /relative/.test(threw), threw);
@@ -396,6 +416,7 @@ function codexAgentTests() {
   fs.cpSync(path.join(REPO, 'adapters', 'codex', 'hooks'), path.join(plugin, 'hooks'), { recursive: true });
   for (const name of ['common.js', 'on-edit.js']) fs.copyFileSync(path.join(HOOKS, name), path.join(plugin, 'hooks', name));
   fs.cpSync(pkg, path.join(plugin, 'agents'), { recursive: true });
+  writeTiers(plugin);
   for (const [source, target] of [['core', 'core'], ['agents', 'roles'], ['skills', 'skills']]) {
     fs.cpSync(path.join(path.dirname(HOOKS), source), path.join(plugin, target), { recursive: true });
   }
@@ -408,9 +429,9 @@ function codexAgentTests() {
   let r = startup(fresh);
   let text = ctx(cleanJson(r));
   check('Codex startup installs role agents, notes the next session and names agent_type',
-    fs.existsSync(path.join(fresh, 'agents', 'heliotrop-reviewer.toml')) && /just installed/.test(text) &&
-    /agent_type heliotrop-<role>/.test(text) && /WITHOUT forking/.test(text) && !/Inherit the model/.test(text) &&
-    /only in Claude Code/.test(text), r.err || text);
+    fs.existsSync(path.join(fresh, 'agents', 'heliotrop-reviewer-strong.toml')) && /just installed/.test(text) &&
+    /agent_type heliotrop-<role>-<tier>/.test(text) && /WITHOUT forking/.test(text) && !/Inherit the model/.test(text) &&
+    !/only in Claude Code/.test(text), r.err || text);
   const limit = readJson(path.join(REPO, 'adapters', 'codex', 'hooks', 'hooks.json')).hooks.SessionStart[0].hooks[0].additionalContextLimit;
   check('Codex startup context fits the SessionStart limit with the routing note early',
     text.length <= limit - 1000 && text.indexOf('agent_type') < 500, 'len=' + text.length + ' limit=' + limit);
@@ -422,7 +443,37 @@ function codexAgentTests() {
   r = startup(broken);
   text = ctx(cleanJson(r));
   check('Codex agent install failure is non-fatal and reported in one line',
-    r.code === 0 && /could not be installed/.test(text) && /agent_type heliotrop-<role>/.test(text), r.err || text);
+    r.code === 0 && /could not be installed/.test(text) && /agent_type heliotrop-<role>-<tier>/.test(text), r.err || text);
+
+  // Tier translation in the start note, with a per-role default from the contract's agent-model line.
+  writeContract(project, '# Project contract\nagent-model: default sonnet, reviewer opus\ncontext-budget: opus 160k, sonnet 100k\n');
+  text = ctx(cleanJson(startup(fresh)));
+  const line = /Contract model names map to variants[^\n]*/.exec(text)?.[0] || '';
+  check('Codex start note translates contract model names and resolves per-role defaults',
+    /haiku->-light, sonnet->-standard, opus->-strong/.test(line) && /Never pass a model parameter/.test(text) &&
+    /reviewer strong/.test(line) && /implementer standard/.test(line) && /researcher standard/.test(line), line);
+  writeContract(project, '# Project contract\n');
+  const line2 = /Contract model names map to variants[^\n]*/.exec(ctx(cleanJson(startup(fresh))))?.[0] || '';
+  check('Codex start note defaults to the role frontmatter tier without an agent-model line',
+    /researcher light/.test(line2) && /implementer standard/.test(line2) && /reviewer strong/.test(line2), line2);
+
+  // Budgets keyed by Claude alias apply to Codex model ids.
+  writeContract(project, '# Project contract\ncontext-budget: opus 160k, sonnet 120k, gpt-6-luna 70k\n');
+  const hook = (event, extra) => runScript(path.join(plugin, 'hooks', 'codex-dispatch.js'),
+    { hook_event_name: event, cwd: project, session_id: 'budget-s', transcript_path: path.join(W, 'budget-t.jsonl'), ...extra },
+    [], { CODEX_HOME: fresh });
+  const child = path.join(W, 'budget-child.jsonl');
+  fs.writeFileSync(child, 'child');
+  hook('SessionStart', { source: 'startup' });
+  for (const [id, modelId, tokens, budget] of [['k1', 'gpt-6.3-astra', 152000, '160k'], ['k2', 'gpt-6.2-sol', 110000, '120k'],
+    ['k3', 'gpt-6-luna', 67000, '70k']]) {
+    const agent = { agent_id: id, transcript_path: child };
+    hook('PostToolUse', { turn_id: 'sp-' + id, tool_name: 'spawn_agent', tool_input: { message: 'HELIOTROP_ROLE=reviewer\nGo' }, tool_response: { agent_id: id } });
+    hook('PostModelRequest', { turn_id: 't-' + id, status: 'completed', model: modelId, token_usage: { input_tokens: tokens }, ...agent });
+    r = hook('PostToolUse', { turn_id: 't-' + id, tool_name: 'read_file', ...agent });
+    check(`Codex budget for ${modelId} follows the contract's alias budget ${budget}`,
+      new RegExp('of the ~' + budget + ' slice budget').test(ctx(cleanJson(r))), r.out || r.err);
+  }
 }
 
 function tests() {

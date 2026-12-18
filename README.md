@@ -30,10 +30,12 @@ The numbers (subagent budget, main-context points, reminder step, warning share,
 `hooks/common.js`. The rules the session receives show the values in effect for the project, including contract
 overrides. Budgets can be set per model (`context-budget: opus 150k, sonnet 100k`) when the hook has the model ID.
 In Claude Code, `agent-model: researcher sonnet, verifier sonnet, default opus` sets the model for calls without
-an explicit model. Codex runs each role as a custom agent (`heliotrop-<role>`) with its own model and reasoning
-effort, so mechanical work does not run on the flagship model. The mapping from the Claude alias is in
-`adapters/codex/agent-models.json` (haiku: gpt-6-luna/low, sonnet: gpt-6.2-sol/medium, opus: gpt-6.3-astra/high);
-the build fails on an unmapped alias. `agent-model:` applies only in Claude Code.
+an explicit model. In Codex the Claude aliases are tiers, and each role is a custom agent in three variants
+(`heliotrop-<role>-light|standard|strong`) with its own model and reasoning effort, so mechanical work does not run on
+the flagship model. The tier table is `adapters/codex/agent-models.json` (haiku = light: gpt-6-luna/low, sonnet =
+standard: gpt-6.2-sol/medium, opus = strong: gpt-6.3-astra/high); the build fails on an unmapped alias. The session
+start note maps the model names in a contract to variants and gives each role's default tier from `agent-model:`;
+budgets keyed by alias (`context-budget: opus 160k`) apply to the matching Codex model.
 
 ## Layout
 
@@ -161,7 +163,7 @@ Codex reads project rules from `CLAUDE.md` when `~/.codex/config.toml` has
 `.claude/heliotrop/` the same way Claude Code does.
 
 At the start of a session in a project with a contract, a Codex hook copies the role agent files
-(`heliotrop-<role>.toml`, marked `# heliotrop-managed`) to `$CODEX_HOME/agents/` or `~/.codex/agents/`, touching only
+(`heliotrop-<role>-<tier>.toml`, marked `# heliotrop-managed`) to `$CODEX_HOME/agents/` or `~/.codex/agents/`, touching only
 marked files. A failure is non-fatal and shows a startup note; new files may take effect only from the next session.
 No `[agents] default_subagent_model` setting is needed.
 
