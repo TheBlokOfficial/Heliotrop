@@ -19,7 +19,7 @@ silnik proponuje domyślne z `helio-write-doc`, a do decyzji aktualizuje dokumen
 nie skracając); `helio-end` to lista sześciu kroków; każdy skill ma przedrostek `helio-` (`helio-init`, `helio-end`,
 `helio-protocol`, `helio-write-doc`), więc goła nazwa (`/helio-init`) nie koliduje z wbudowanym `/init` (H7).
 Istniejące kontrakty działają bez uruchamiania `/heliotrop:helio-init`; zmieniają się tylko nazwy komend (H8).
-Ostatnie wydanie to 4.6.0. Wersja 5.0.0 jest w przygotowaniu. Jeden build tworzy paczki dla Claude Code
+Ostatnie wydanie to 5.0.0 (2026-12-18); czeka na próbę w aplikacjach desktopowych. Jeden build tworzy paczki dla Claude Code
 i lokalnego Codexa w aplikacji ChatGPT na Windows. Oba warianty korzystają z tego samego kontraktu,
 stanu i przekazania. Zapisują je w `.claude/heliotrop/`, a `CLAUDE.md` jest jedynym plikiem instrukcji projektu (bez `AGENTS.md`); projekty 4.x nie wymagają migracji, a stary kontrakt 3.x nadal działa.
 Następny krok to próba obu wariantów na projekcie testowym. [Zmiany według wersji](../CHANGELOG.md)

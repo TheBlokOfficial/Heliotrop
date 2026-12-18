@@ -1,6 +1,6 @@
 # Heliotrop 5.0.0 work in progress
 
-Implementation is committed on main; read this note, orchestrator.md, heliotrop-5.0-brief.md and
+5.0.0 released 2026-12-18 (CHANGELOG date and committed ZIPs); what remains are the desktop checks below; read this note, orchestrator.md, heliotrop-5.0-brief.md and
 `.claude/heliotrop/contract.md`. Owner installs and trusts manually. Use lighter agents with low/medium effort.
 
 Done: shared engine in the Claude plugin tree with a Codex adapter, dual build, synthetic tests, docs, reviews.
@@ -20,4 +20,3 @@ Open, needs the desktop apps (owner tests ChatGPT for about a month):
 - Claude → Codex → Claude resume in a disposable project.
 - After installing 5.0: `/heliotrop:helio-init` review in each project, starting with KamReimagined.
 - Small gap: helio-init has no Codex-specific researcher instruction before a contract exists.
-- Release decision (tag, publishing).

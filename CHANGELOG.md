@@ -3,7 +3,7 @@
 <!-- Changes visible to users of the engine, newest version first. Versions before 1.0.0 (the `stack` plugin, 0.1.0 to
 0.8.0) are described in the git log. -->
 
-## 5.0.0 — Unreleased
+## 5.0.0 — 2026-12-18
 
 Upgrade: no setup run needed; a project with an `on-edit:` line needs local approval (`hooks/on-edit.js trust`)
 before its check runs.
