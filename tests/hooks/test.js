@@ -28,7 +28,7 @@ const deepDir = path.join(notesDir, 'src', 'deep'); // subdirectory of a project
 const editDir = path.join(W, 'edit'); // contract with an on-edit check
 const CONTRACT_TEXT = '# Project contract\nWe ship on Fridays.\ncontext-budget: 50k\nmain-context: 120k / 180k\n';
 
-// Writes `text` to `rel` under `dir`: the 4.x contract path unless another one is given.
+// Writes the canonical contract unless a fallback path is supplied.
 function writeContract(dir, text, rel) {
   const f = path.join(dir, rel || common.CONTRACT);
   fs.mkdirSync(path.dirname(f), { recursive: true });
@@ -41,17 +41,28 @@ fs.mkdirSync(deepDir, { recursive: true });
 writeContract(legacyDir, '# Project notes\ncontext-budget: 50k\non-edit: exit 1\n', common.LEGACY_NOTES);
 writeContract(plainDir, '# Project contract\n');
 writeContract(notesDir, CONTRACT_TEXT);
-writeContract(editDir, '# Project contract\non-edit: echo {file}; exit 1\n');
+const failingCommand = 'echo {file}; exit 1';
+writeContract(editDir, `# Project contract\non-edit: ${failingCommand}\n`);
 
-const env = Object.assign({}, process.env, { TEMP: TMP, TMP, TMPDIR: TMP, HOME, USERPROFILE: HOME });
+const env = Object.assign({}, process.env, {
+  TEMP: TMP, TMP, TMPDIR: TMP, HOME, USERPROFILE: HOME, CODEX_HOME: path.join(HOME, '.codex'),
+});
 delete env.CLAUDE_PROJECT_DIR;
 delete env.CLAUDE_PLUGIN_ROOT;
 
-function run(hook, input, extraEnv) {
-  const r = spawnSync(process.execPath, [path.join(HOOKS, hook)], {
-    input: JSON.stringify(input), env: Object.assign({}, env, extraEnv || {}), encoding: 'utf8',
+function runScript(script, input, args = [], extraEnv) {
+  const r = spawnSync(process.execPath, [script, ...args], {
+    input: JSON.stringify(input), env: Object.assign({}, env, extraEnv || {}), encoding: 'utf8', timeout: 15000,
   });
-  return { code: r.status, out: r.stdout, err: r.stderr };
+  return { code: r.status, out: r.stdout || '', err: r.stderr || r.error?.message || '' };
+}
+
+function run(hook, input, extraEnv) {
+  return runScript(path.join(HOOKS, hook), input, [], extraEnv);
+}
+
+function approval(action, project, command, hooks = HOOKS) {
+  return runScript(path.join(hooks, 'on-edit.js'), undefined, [action, project, ...(command ? [command] : [])]);
 }
 
 function usage(tokens) {
@@ -67,8 +78,357 @@ function ctx(j) { return (j && j.hookSpecificOutput && j.hookSpecificOutput.addi
 function lens(j) { return j ? `model=${ctx(j).length} user=${(j.systemMessage || '').length}` : ''; }
 function readJson(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } }
 const silent = (r) => r.out === '' && r.err === '' && r.code === 0;
+const cleanJson = (r) => r.code === 0 && !r.err ? parse(r.out) : null;
+
+function codexTests() {
+  const adapter = path.join(REPO, 'adapters', 'codex', 'hooks');
+  const shared = path.dirname(HOOKS);
+  const plugin = path.join(ROOT, 'Codex wtyczka żółć');
+  const scripts = path.join(plugin, 'hooks');
+  fs.cpSync(adapter, scripts, { recursive: true });
+  for (const name of ['common.js', 'on-edit.js']) fs.copyFileSync(path.join(HOOKS, name), path.join(scripts, name));
+  for (const [source, target] of [['core', 'core'], ['agents', 'roles'], ['skills', 'skills']]) {
+    fs.cpSync(path.join(shared, source), path.join(plugin, target), { recursive: true });
+  }
+  const config = readJson(path.join(scripts, 'hooks.json'));
+  for (const name of ['SessionStart', 'PostModelRequest', 'PostCompact', 'PostToolUse', 'SubagentStop', 'Stop']) {
+    const handler = config?.hooks?.[name]?.flatMap((group) => group.hooks)
+      .find((hook) => hook.command?.includes('codex-dispatch.js'));
+    check(`Codex registers ${name} with the relocated handler`, handler?.type === 'command' &&
+      handler.command.includes('${PLUGIN_ROOT}/hooks/codex-dispatch.js'), handler?.command);
+  }
+  const archive = path.join(env.CODEX_HOME, 'heliotrop-archive');
+  const archived = () => fs.existsSync(archive)
+    ? fs.readdirSync(archive).map((name) => fs.readFileSync(path.join(archive, name), 'utf8')).sort() : [];
+  const project = path.join(W, 'Codex projekt żółć');
+  const cwd = path.join(project, 'sub');
+  const trace = path.join(W, 'Codex ślad.jsonl');
+  const childA = path.join(W, 'Codex ślad A.jsonl');
+  const childB = path.join(W, 'Codex ślad B.jsonl');
+  for (const [file, body] of [[trace, 'root'], [childA, 'a'], [childB, 'b']]) fs.writeFileSync(file, body);
+  writeContract(project, '# Project contract\nmain-context: 30k / 40k\ncontext-budget: 50k\nagent-model: default opus\n');
+  fs.mkdirSync(cwd);
+  const event = (hook_event_name, overrides = {}) => runScript(path.join(scripts, 'codex-dispatch.js'), {
+    hook_event_name, cwd, session_id: 'codex-session', transcript_path: trace, ...overrides,
+  });
+  const start = (source, overrides) => event('SessionStart', { source, ...overrides });
+  const post = (turn_id, overrides) => event('PostToolUse', { turn_id, tool_name: 'read_file', ...overrides });
+  const model = (turn_id, input_tokens, overrides) => event('PostModelRequest', {
+    turn_id, status: 'completed', ...(input_tokens === undefined ? {} : { token_usage: { input_tokens, output_tokens: 80000 } }),
+    ...overrides,
+  });
+  let r = start('startup', { cwd: bareDir });
+  check('Codex startup without contract is silent and creates no state', silent(r) && !fs.existsSync(env.CODEX_HOME), r.err);
+  r = start('startup', { cwd: legacyDir });
+  check('Codex legacy project notes use the Codex init name', /migrated with \$helio-init/.test(ctx(cleanJson(r))), r.out);
+  const fallback = path.join(W, 'Codex fallback');
+  for (const [version, rel] of [['3.x', common.CONTRACT_3X], ['4.x', common.CONTRACT_4X]]) {
+    writeContract(fallback, CONTRACT_TEXT, rel);
+    r = start('resume', { cwd: fallback });
+    const j = cleanJson(r);
+    check(`Codex resume with a ${version} fallback injects its path and migration advice`,
+      ctx(j).includes(path.join(fallback, rel)) && j?.systemMessage?.includes(`the ${version} path`) &&
+      j.systemMessage.includes('$helio-init'), r.err || j?.systemMessage);
+  }
+  for (const source of ['startup', 'resume']) {
+    r = start(source);
+    const j = cleanJson(r);
+    const context = ctx(j);
+    check(`Codex ${source} injects canonical contract, resolved core and per-agent brief paths`,
+      j?.hookSpecificOutput?.hookEventName === 'SessionStart' && context.includes(path.join(project, common.CONTRACT)) &&
+      context.includes(path.join(plugin, 'core', 'working.md')) && context.includes('HELIOTROP_ROLE=<role>') &&
+      context.includes(path.join(plugin, 'roles', '<role>.md')) &&
+      context.includes(path.join(plugin, 'skills', 'helio-protocol', 'SKILL.md')) && !context.includes('{{'), r.err || context.length);
+    check(`Codex ${source} reports unsupported model overrides and preserves permissions`,
+      /overrides apply only in Claude Code/.test(j?.systemMessage) && !('permissionDecision' in j.hookSpecificOutput) &&
+      !('updatedInput' in j.hookSpecificOutput), j?.systemMessage || r.err);
+  }
+  r = post('early');
+  check('Codex tool without a model measurement is silent', silent(r), r.out || r.err);
+  r = model('main', 35000);
+  check('Codex model measurement is diagnostic only', silent(r), r.out || r.err);
+  r = post('different-turn');
+  check('Codex ignores a measurement from a different turn', silent(r), r.out || r.err);
+  r = post('main');
+  check('Codex shares main threshold logic using input alone', /notice point/.test(ctx(cleanJson(r))) &&
+    /~35k tokens/.test(ctx(cleanJson(r))), r.out || r.err);
+  model('main', 35000);
+  r = post('main');
+  check('Codex repeated request and tool do not replay a notice', silent(r), r.out || r.err);
+  model('retry', 85000);
+  let invalidation = model('retry', undefined);
+  r = post('retry');
+  check('Codex missing usage invalidates the previously sampled context', silent(invalidation) && silent(r), r.out || r.err);
+  model('retry', 85000);
+  invalidation = model('retry', 85000, { status: 'failed' });
+  r = post('retry');
+  check('Codex a failed retry invalidates the previously sampled context', silent(invalidation) && silent(r), r.out || r.err);
+  model('retry', 85000);
+  model('retry', 22000);
+  r = post('retry');
+  check('Codex latest delivered request replaces the older sample without summing usage', silent(r), r.out || r.err);
+
+  const a = { agent_id: 'a', transcript_path: childA };
+  const b = { agent_id: 'b', transcript_path: childB };
+  const spawn = (agent_id, message, encoded = false) => {
+    const tool_response = { agent_id };
+    return post('spawn', { tool_name: 'spawn_agent', tool_input: { message }, tool_response: encoded ? JSON.stringify(tool_response) : tool_response });
+  };
+  for (const [id, brief, encoded] of [
+    ['a', 'HELIOTROP_ROLE=reviewer\nRead protocol', false],
+    ['b', 'HELIOTROP_ROLE=researcher\r\nRead protocol', true],
+    ['unrelated', 'Please review this.\nHELIOTROP_ROLE=reviewer', false],
+  ]) {
+    r = spawn(id, brief, encoded);
+    check(`Codex native spawn ${id} does not alter tool input or permissions`, silent(r), r.out || r.err);
+  }
+  model('parallel', 45000, a);
+  model('parallel', 51000, b);
+  model('parallel', 45000);
+  r = post('parallel', { transcript_path: childA });
+  check('Codex attributes agent A by its distinct measured transcript', /~45k tokens of the ~50k/.test(ctx(cleanJson(r))), r.out || r.err);
+  r = post('parallel', b);
+  check('Codex independently attributes agent B by id in the same session and turn',
+    /~51k tokens, past the ~50k/.test(ctx(cleanJson(r))), r.out || r.err);
+  r = post('parallel');
+  check('Codex independently attributes the parent in the same session and turn', /Main context: ~45k/.test(ctx(cleanJson(r))), r.out || r.err);
+  r = post('parallel', a);
+  check('Codex agent A notice does not repeat after explicit id attribution', silent(r), r.out || r.err);
+
+  model('child-compact', 55000, a);
+  model('child-compact', 61000, b);
+  model('child-compact', 100000);
+  r = event('PostCompact', a);
+  check('Codex child PostCompact is silent', silent(r), r.out || r.err);
+  r = post('child-compact', a);
+  check('Codex child PostCompact discards that child measurement', silent(r), r.out || r.err);
+  r = post('child-compact', b);
+  check('Codex child PostCompact preserves the other child measurement', /~61k tokens/.test(ctx(cleanJson(r))), r.out || r.err);
+  r = post('child-compact');
+  check('Codex child PostCompact preserves the parent measurement', /Main context: ~100k/.test(ctx(cleanJson(r))), r.out || r.err);
+  model('child-compact', 45000, a);
+  r = post('child-compact', a);
+  check('Codex child PostCompact resets that child notice level and retains its role', /~45k tokens/.test(ctx(cleanJson(r))), r.out || r.err);
+
+  const unrelated = { agent_id: 'unrelated', transcript_path: trace };
+  model('shared', 500000);
+  model('shared', 120000, unrelated);
+  r = post('shared');
+  check('Codex shared transcript without agent id is ambiguous', silent(r), r.out || r.err);
+  r = post('shared', unrelated);
+  check('Codex leaves unmarked native agents alone', silent(r), r.out || r.err);
+  r = event('PostCompact');
+  check('Codex shared transcript leaves ambiguous compaction silent', silent(r), r.out || r.err);
+  model('child-detached', 120000, { ...unrelated, transcript_path: path.join(W, 'unrelated.jsonl') });
+  r = event('PostCompact');
+  check('Codex PostCompact is silent', silent(r), r.out || r.err);
+  r = post('shared');
+  check('Codex PostCompact discards measurements', silent(r), r.out || r.err);
+  model('compacted', 35000);
+  r = post('compacted');
+  check('Codex PostCompact resets main notice levels', /notice point/.test(ctx(cleanJson(r))), r.out || r.err);
+  model('compacted', 45000, a);
+  r = post('compacted', a);
+  check('Codex parent PostCompact preserves the child notice level', silent(r), r.out || r.err);
+  model('compacted', 51000, a);
+  r = post('compacted', a);
+  check('Codex parent PostCompact retains child role attribution', /~51k tokens, past the ~50k/.test(ctx(cleanJson(r))), r.out || r.err);
+  r = start('compact');
+  check('Codex compact SessionStart reinjects rules', ctx(cleanJson(r)).includes(path.join(project, common.CONTRACT)), r.err || r.out.length);
+
+  const good = common.RETURN_FIELDS.map((field) => `${field}: none`).join('\n');
+  const ago = 'Status: done';
+  const substop = (overrides = {}) => event('SubagentStop', {
+    ...a, transcript_path: trace, stop_hook_active: false, last_assistant_message: ago, ...overrides,
+  });
+  r = substop();
+  check('Codex checks missing report fields after compaction and without a child transcript',
+    cleanJson(r)?.decision === 'block' && /missing fields/.test(cleanJson(r)?.reason) && archived().length === 0, r.out || r.err);
+  const stateDir = path.join(env.CODEX_HOME, 'heliotrop-context');
+  const stateName = fs.readdirSync(stateDir).find((name) => {
+    const data = readJson(path.join(stateDir, name));
+    return data && data.roles && Object.keys(data.roles).length === 2;
+  });
+  if (stateName) {
+    const lock = path.join(stateDir, stateName + '.lock');
+    fs.writeFileSync(lock, '');
+    const old = new Date(Date.now() - 60 * 60 * 1000);
+    fs.utimesSync(lock, old, old);
+    r = substop();
+    check('Codex report validation recovers after a stale session lock', cleanJson(r)?.decision === 'block' &&
+      !fs.existsSync(lock), r.out || r.err);
+    fs.rmSync(lock, { force: true });
+  } else {
+    check('Codex report validation recovers after a stale session lock', false, 'no persisted roles to exercise');
+  }
+  for (const [label, body, problem] of [
+    ['lines', good + '\n' + Array(common.RETURN_MAX_LINES).fill('extra').join('\n'), /lines \(max/],
+    ['characters', good.replace('Status: none', 'Status: ' + 'x'.repeat(common.RETURN_MAX_CHARS)), /characters \(max/],
+  ]) {
+    r = substop({ last_assistant_message: body });
+    check(`Codex corrects too many report ${label}`, cleanJson(r)?.decision === 'block' && problem.test(cleanJson(r)?.reason), r.out || r.err);
+  }
+  for (const [label, overrides] of [
+    ['good report', { last_assistant_message: good }],
+    ['correction retry', { stop_hook_active: true }],
+    ['missing retry flag', { stop_hook_active: undefined }],
+    ['missing message', { last_assistant_message: undefined }],
+    ['unrelated agent', { ...unrelated, agent_transcript_path: childB }],
+  ]) {
+    r = substop(overrides);
+    check(`Codex allows ${label}`, silent(r) && archived().length === 0, r.out || r.err);
+  }
+  r = event('Stop', { transcript_path: undefined });
+  check('Codex Stop without an available transcript is silent', silent(r) && archived().length === 0, r.out || r.err);
+  r = event('Stop');
+  check('Codex Stop archives the supplied main transcript only', silent(r) && archived().join(',') === 'root', archived());
+  fs.writeFileSync(trace, 'root updated');
+  r = event('Stop');
+  check('Codex repeated Stop replaces the saved transcript in place', silent(r) && archived().join(',') === 'root updated', archived());
+  r = substop({ agent_transcript_path: childA, stop_hook_active: true });
+  check('Codex SubagentStop archives the supplied child transcript in the Codex home',
+    silent(r) && archived().join(',') === 'a,root updated' && !fs.existsSync(path.join(HOME, '.claude', 'heliotrop-archive')), archived());
+
+  const add = 'nowy żółć.txt';
+  const update = 'update.txt';
+  const move = 'moved.txt';
+  for (const name of [add, update, move, 'source.txt', 'deleted.txt']) fs.writeFileSync(path.join(cwd, name), 'fixture');
+  fs.writeFileSync(path.join(W, 'outside.txt'), 'outside');
+  const command = process.platform === 'win32'
+    ? 'Add-Content -LiteralPath received.txt -Encoding UTF8 -Value {file}; exit 1'
+    : "printf '%s\\n' \"$ON_EDIT_FILE\" >> received.txt; exit 1";
+  writeContract(project, `# Project contract\non-edit: ${command}\n`);
+  const patch = ['*** Begin Patch', `*** Add File: ${add}`, '+content',
+    `*** Update File: ${update}`, '@@', '-old', '+changed',
+    `*** Update File: ${update}`, '@@', '-changed', '+new',
+    '*** Update File: source.txt', `*** Move to: ${move}`, '@@', '-old', '+new',
+    '*** Delete File: deleted.txt', '*** Add File: ../../outside.txt', '+content',
+    '*** Add File: nonexistent.txt', '+content', '*** End Patch'].join('\r\n');
+  const receive = path.join(project, 'received.txt');
+  const edit = (tool_response, overrides) => post('patch', {
+    tool_name: 'apply_patch', tool_input: { command: patch }, tool_response, ...overrides,
+  });
+  r = edit('Success. Updated the following files:\nA nowy żółć.txt');
+  check('Codex apply_patch without command trust has no execution side effect', /require local approval/.test(ctx(cleanJson(r))) &&
+    !fs.existsSync(receive), r.out || r.err);
+  r = approval('trust', project, command);
+  check('Codex uses the same local approval CLI as Claude', silent(r), r.err);
+  const response = { output: 'Success. Updated the following files:\nA nowy żółć.txt', metadata: { exit_code: 0 } };
+  for (const [label, result, overrides] of [
+    ['failed patch', { ...response, metadata: { exit_code: 1 } }, {}],
+    ['missing tool response', undefined, {}],
+    ['unstructured patch', response, { tool_input: { command: 'plain text' } }],
+    ['shell edit', response, { tool_name: 'shell_command' }],
+  ]) {
+    r = edit(result, overrides);
+    check(`Codex on-edit ignores ${label}`, silent(r) && !fs.existsSync(receive), r.out || r.err);
+  }
+  r = edit(JSON.stringify(response));
+  const paths = fs.existsSync(receive) ? fs.readFileSync(receive, 'utf8').replace(/^\uFEFF/, '').trimEnd().split(/\r?\n/) : [];
+  check('Codex successful patch checks unique additions, updates and move destinations only',
+    JSON.stringify(paths) === JSON.stringify([add, update, move].map((file) => path.join(cwd, file))) &&
+    (ctx(cleanJson(r)).match(/On-edit check failed for /g) || []).length === 3, paths);
+  r = approval('revoke', project, undefined, scripts);
+  check('Codex staged CLI revokes the approval made through the shared Claude CLI', silent(r), r.err);
+  r = edit(response);
+  check('Codex patch skips checks after shared approval is revoked', /require local approval/.test(ctx(cleanJson(r))), r.out || r.err);
+  r = start('resume');
+  check('Codex same-session resume retains the role established by the spawn', cleanJson(r) && cleanJson(substop())?.decision === 'block',
+    r.err || r.out.length);
+  codexAgentTests();
+}
+
+function codexAgentTests() {
+  const { agentToml, MARKER } = require(path.join(REPO, 'scripts', 'codex-agents.js'));
+  const { sync } = require(path.join(REPO, 'adapters', 'codex', 'hooks', 'codex-agents.js'));
+  const out = path.join(ROOT, 'stage-out');
+  fs.mkdirSync(out);
+  const staged = spawnSync('node', [path.join(REPO, 'scripts', 'stage.js'), path.join(out, 'stage')], { encoding: 'utf8' });
+  const pkg = path.join(out, 'stage', 'codex', 'plugins', 'heliotrop', 'agents');
+  const names = fs.existsSync(pkg) ? fs.readdirSync(pkg).sort() : [];
+  const expected = { researcher: ['gpt-6-luna', 'low'], verifier: ['gpt-6-luna', 'low'],
+    implementer: ['gpt-6.2-sol', 'medium'], 'test-writer': ['gpt-6.2-sol', 'medium'],
+    'doc-writer': ['gpt-6.2-sol', 'medium'], reviewer: ['gpt-6.3-astra', 'high'] };
+  check('Codex staging yields 6 role TOMLs', staged.status === 0 && names.length === 6, staged.stderr || names);
+  const valid = Object.entries(expected).every(([role, [model, effort]]) => {
+    const t = fs.existsSync(pkg) && fs.readFileSync(path.join(pkg, `heliotrop-${role}.toml`), 'utf8');
+    return t && t.startsWith(MARKER) && !t.includes('\r') &&
+      t.includes(`name = "heliotrop-${role}"\n`) && t.includes(`model = "${model}"\n`) &&
+      t.includes(`model_reasoning_effort = "${effort}"\n`) && /\ndescription = ".+"\n/.test(t) &&
+      /\ndeveloper_instructions = '''\n[\s\S]+helio-protocol[\s\S]*\n'''\n$/.test(t) &&
+      (t.match(/'''/g) || []).length === 2;
+  });
+  check('Codex role TOMLs carry the mapped model, effort and structure', valid, names);
+  let threw = '';
+  try { agentToml({ id: 'x', description: 'd', body: 'b', claudeModel: 'mystery', version: '1' }, { haiku: { model: 'm', effort: 'low' } }); }
+  catch (e) { threw = e.message; }
+  check('Codex unknown Claude model alias fails the build', /mystery/.test(threw), threw);
+  threw = '';
+  try { agentToml({ id: 'x', description: 'd', body: "a ''' b", claudeModel: 'haiku', version: '1' }, { haiku: { model: 'm', effort: 'low' } }); }
+  catch (e) { threw = e.message; }
+  check('Codex role body with a literal delimiter fails the build', /delimiter/.test(threw), threw);
+
+  const home = path.join(ROOT, 'codex-sync-home');
+  const agents = path.join(home, 'agents');
+  const snapshot = () => fs.existsSync(agents) ? fs.readdirSync(agents).sort() : [];
+  check('Codex agent sync writes all files to an empty home', sync(path.dirname(pkg), home).changed === 6 && snapshot().length === 6, snapshot());
+  check('Codex agent sync is idempotent', sync(path.dirname(pkg), home).changed === 0, '');
+  const reviewer = path.join(agents, 'heliotrop-reviewer.toml');
+  fs.appendFileSync(reviewer, '# local edit\n');
+  check('Codex agent sync restores a changed file', sync(path.dirname(pkg), home).changed === 1 &&
+    fs.readFileSync(reviewer, 'utf8') === fs.readFileSync(path.join(pkg, 'heliotrop-reviewer.toml'), 'utf8'), '');
+  fs.writeFileSync(path.join(agents, 'other.toml'), 'name = "other"\n');
+  fs.writeFileSync(path.join(agents, 'heliotrop-x.toml'), 'name = "heliotrop-x"\n');
+  fs.writeFileSync(path.join(agents, 'heliotrop-old.toml'), MARKER + '4.0.0\nname = "heliotrop-old"\n');
+  sync(path.dirname(pkg), home);
+  check('Codex agent sync keeps foreign and unmarked files and removes a marked stale one',
+    fs.existsSync(path.join(agents, 'other.toml')) && fs.existsSync(path.join(agents, 'heliotrop-x.toml')) &&
+    !fs.existsSync(path.join(agents, 'heliotrop-old.toml')), snapshot());
+
+  fs.writeFileSync(reviewer, 'name = "mine"\n');
+  const kept = sync(path.dirname(pkg), home);
+  check('Codex agent sync never overwrites an unmarked file of a packaged name',
+    fs.readFileSync(reviewer, 'utf8') === 'name = "mine"\n' && kept.unmanaged.join() === 'heliotrop-reviewer.toml', kept.unmanaged);
+  threw = '';
+  try { sync(path.dirname(pkg), 'relative-home'); } catch (e) { threw = e.message; }
+  check('Codex agent sync rejects a relative home', /relative/.test(threw), threw);
+
+  // Startup through the hook: installs, and a blocked agents path is non-fatal.
+  const plugin = path.join(ROOT, 'Codex agent plugin');
+  fs.cpSync(path.join(REPO, 'adapters', 'codex', 'hooks'), path.join(plugin, 'hooks'), { recursive: true });
+  for (const name of ['common.js', 'on-edit.js']) fs.copyFileSync(path.join(HOOKS, name), path.join(plugin, 'hooks', name));
+  fs.cpSync(pkg, path.join(plugin, 'agents'), { recursive: true });
+  for (const [source, target] of [['core', 'core'], ['agents', 'roles'], ['skills', 'skills']]) {
+    fs.cpSync(path.join(path.dirname(HOOKS), source), path.join(plugin, target), { recursive: true });
+  }
+  const project = path.join(W, 'Codex agents project');
+  writeContract(project, '# Project contract\nagent-model: default opus\n');
+  const startup = (codexHome) => runScript(path.join(plugin, 'hooks', 'codex-dispatch.js'),
+    { hook_event_name: 'SessionStart', source: 'startup', cwd: project, session_id: 'agents-s', transcript_path: path.join(W, 'agents-t.jsonl') },
+    [], { CODEX_HOME: codexHome });
+  const fresh = path.join(ROOT, 'codex-fresh-home');
+  let r = startup(fresh);
+  let text = ctx(cleanJson(r));
+  check('Codex startup installs role agents, notes the next session and names agent_type',
+    fs.existsSync(path.join(fresh, 'agents', 'heliotrop-reviewer.toml')) && /just installed/.test(text) &&
+    /agent_type heliotrop-<role>/.test(text) && /WITHOUT forking/.test(text) && !/Inherit the model/.test(text) &&
+    /only in Claude Code/.test(text), r.err || text);
+  const limit = readJson(path.join(REPO, 'adapters', 'codex', 'hooks', 'hooks.json')).hooks.SessionStart[0].hooks[0].additionalContextLimit;
+  check('Codex startup context fits the SessionStart limit with the routing note early',
+    text.length <= limit - 1000 && text.indexOf('agent_type') < 500, 'len=' + text.length + ' limit=' + limit);
+  r = startup(fresh);
+  check('Codex startup with agents already installed adds no install note', !/just installed/.test(ctx(cleanJson(r))), r.err);
+  const broken = path.join(ROOT, 'codex-broken-home');
+  fs.mkdirSync(broken);
+  fs.writeFileSync(path.join(broken, 'agents'), 'a file, not a directory');
+  r = startup(broken);
+  text = ctx(cleanJson(r));
+  check('Codex agent install failure is non-fatal and reported in one line',
+    r.code === 0 && /could not be installed/.test(text) && /agent_type heliotrop-<role>/.test(text), r.err || text);
+}
 
 function tests() {
+  codexTests();
   const SID = 'sess1';
   const main = path.join(W, 'proj', `${SID}.jsonl`);
   const base = { session_id: SID, transcript_path: main, cwd: plainDir, hook_event_name: 'PostToolUse', tool_name: 'Read' };
@@ -107,7 +467,7 @@ function tests() {
   r = run('archive-transcript.js', { session_id: SID, transcript_path: main, cwd: legacyDir });
   check('legacy project.md: archive silent and copies nothing', silent(r) && !fs.existsSync(path.join(HOME, '.claude', 'heliotrop-archive')), `out='${r.out}'`);
 
-  // Finding the project: nearest directory upwards with .claude/heliotrop/contract.md (or the 3.x .claude/contract.md).
+  // Finding the project: nearest directory upwards with any supported contract.
   check('findProjectDir: from a subdirectory', common.findProjectDir(deepDir) === path.resolve(notesDir), String(common.findProjectDir(deepDir)));
   check('findProjectDir: none gives null', common.findProjectDir(bareDir) === null, String(common.findProjectDir(bareDir)));
   check('findProjectDir: a contract-less project.md is not a contract', common.findProjectDir(legacyDir) === null, String(common.findProjectDir(legacyDir)));
@@ -244,7 +604,15 @@ function tests() {
 
   // post-edit: the contract's on-edit check, found from the project or a subdirectory.
   const edited = path.join(editDir, 'a.txt');
-  r = run('post-edit.js', { cwd: editDir, tool_name: 'Write', tool_input: { file_path: edited } });
+  fs.writeFileSync(edited, 'synthetic edit');
+  const edit = { cwd: editDir, tool_name: 'Write', tool_input: { file_path: edited } };
+  r = run('post-edit.js', edit);
+  check('post-edit without local trust requires approval', r.code === 2 && /require local approval/.test(r.err), r.err.trim());
+  r = approval('trust', editDir, 'wrong command');
+  check('on-edit refuses to approve a different command', r.code === 1 && /differs/.test(r.err), r.err.trim());
+  r = approval('trust', editDir, failingCommand);
+  check('on-edit locally trusts the exact command', silent(r), r.err);
+  r = run('post-edit.js', edit);
   check('post-edit failing check: exit 2 and the notice prefix', r.code === 2 && r.err.startsWith(`On-edit check failed for ${edited}:`) && !/Heliotrop/.test(r.err),
     `code=${r.code} err='${r.err.slice(0, 80)}'`);
   fs.mkdirSync(path.join(editDir, 'sub'), { recursive: true });
@@ -252,15 +620,32 @@ function tests() {
   check('contract found from a subdirectory cwd (post-edit)', r.code === 2 && /^On-edit check failed for /.test(r.err), `code=${r.code}`);
   r = run('post-edit.js', { cwd: plainDir, tool_name: 'Write', tool_input: { file_path: edited } });
   check('post-edit without an on-edit line: silent', silent(r), `code=${r.code} err='${r.err}'`);
+  for (const file of [editDir, path.join(editDir, 'missing.txt'), path.join(editDir, '..', 'outside.txt')]) {
+    if (path.basename(file) === 'outside.txt') fs.writeFileSync(file, 'outside');
+    r = run('post-edit.js', { ...edit, tool_input: { file_path: file } });
+    check(`trusted on-edit ignores ineligible target ${path.basename(file)}`, silent(r), r.err);
+  }
+  writeContract(editDir, `# Project contract\non-edit: ${failingCommand}; exit 0\n`);
+  r = run('post-edit.js', edit);
+  check('post-edit requires renewed approval after command changes', r.code === 2 && /require local approval/.test(r.err), r.err.trim());
+  writeContract(editDir, `# Project contract\non-edit: ${failingCommand}\n`);
+  r = approval('revoke', editDir);
+  check('on-edit revokes local trust', silent(r), r.err);
+  r = run('post-edit.js', edit);
+  check('revoked on-edit requires local approval again', r.code === 2 && /require local approval/.test(r.err), r.err.trim());
   // The path reaches the command as data: `$(...)`, `$HOME` and quotes are neither run nor expanded.
   const literalDir = path.join(W, 'literal');
   const received = path.join(literalDir, 'received.txt');
-  writeContract(literalDir, `# Project contract\non-edit: ${process.platform === 'win32'
-    ? 'Set-Content -LiteralPath received.txt -NoNewline -Value {file}'
-    : "printf '%s' {file} > received.txt"}\n`);
-  const tricky = path.join(literalDir, 'a $(echo pwned) $HOME it\'s "q" `b.txt');
+  const literalCommand = process.platform === 'win32'
+    ? 'Set-Content -LiteralPath received.txt -Encoding UTF8 -NoNewline -Value {file}'
+    : "printf '%s' {file} > received.txt";
+  writeContract(literalDir, `# Project contract\non-edit: ${literalCommand}\n`);
+  const tricky = path.join(literalDir, "a żółć $(echo pwned) $HOME it's `b.txt");
+  fs.writeFileSync(tricky, 'synthetic edit');
+  r = approval('trust', literalDir, literalCommand);
+  check('on-edit trusts the fixture that captures the filename', silent(r), r.err);
   r = run('post-edit.js', { cwd: literalDir, tool_name: 'Write', tool_input: { file_path: tricky } });
-  const got = fs.existsSync(received) ? fs.readFileSync(received, 'utf8') : null;
+  const got = fs.existsSync(received) ? fs.readFileSync(received, 'utf8').replace(/^\uFEFF/, '') : null;
   check('post-edit passes the file path literally (no expansion, no command substitution)', r.code === 0 && got === tricky,
     `code=${r.code} got=${JSON.stringify(got)} err='${r.err.slice(0, 120)}'`);
   // The on-edit command's timeout (TIMEOUT_MS in post-edit.js) is below the post-edit hook's timeout in hooks.json.
@@ -310,7 +695,7 @@ function tests() {
   check('CLAUDE_PROJECT_DIR is walked up as well', ctx(parse(r.out)) === c, `len=${ctx(parse(r.out)).length}`);
 
   // A 3.x contract (.claude/contract.md) still works, with a migration notice after it, also shown to the user.
-  const migrateLine = 'Contract at the 3.x path .claude/contract.md: run /heliotrop:helio-init to migrate it to .claude/heliotrop/contract.md.';
+  const migrateLine = 'Contract at the 3.x path .claude/contract.md: run /heliotrop:helio-init to migrate it to .heliotrop/contract.md.';
   const oldDir = path.join(W, 'old3x');
   writeContract(oldDir, CONTRACT_TEXT, common.CONTRACT_3X);
   r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: oldDir }, { CLAUDE_PLUGIN_ROOT: fakeRoot });
@@ -324,13 +709,14 @@ function tests() {
   r = run('context-budget.js', Object.assign({}, sub, { agent_id: 'old3x', cwd: oldDir })); j = parse(r.out);
   check('3.x contract: context-budget reads its override', j && /~45k tokens of the ~50k/.test(ctx(j)), ctx(j).slice(0, 90));
 
-  // Both contracts present: the 4.x one wins, no migration notice.
+  // All supported contracts present: the canonical one wins, with no migration notice.
   const bothDir = path.join(W, 'both');
   writeContract(bothDir, CONTRACT_TEXT);
   writeContract(bothDir, '# Old contract\ncontext-budget: 10k\n', common.CONTRACT_3X);
+  writeContract(bothDir, '# Old contract\ncontext-budget: 20k\n', common.CONTRACT_4X);
   r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: bothDir }, { CLAUDE_PLUGIN_ROOT: fakeRoot });
   j = parse(r.out); c = ctx(j);
-  check('both contracts: the 4.x one wins, no migration notice',
+  check('all contracts: the canonical one wins, no migration notice',
     c.includes(pathLines(path.join(bothDir, common.CONTRACT), fakeWorking)) && !c.includes('We ship on Fridays') && !c.includes('# Old contract') &&
     c.includes(expectedLine('50k', '120k', '180k', K(MAIN_REMIND_STEP))) && !c.includes('/heliotrop:helio-init') && !j.systemMessage,
     JSON.stringify(c.slice(-120)));
@@ -349,7 +735,7 @@ function tests() {
   // An empty (whitespace only) contract: the rules are still injected, one notice line follows, also shown to the user.
   const emptyDir = path.join(W, 'emptycontract');
   writeContract(emptyDir, ' \n\n');
-  const emptyNotice = 'Contract .claude/heliotrop/contract.md is empty or unreadable: the engine runs on its defaults; run ' +
+  const emptyNotice = 'Contract .heliotrop/contract.md is empty or unreadable: the engine runs on its defaults; run ' +
     '/heliotrop:helio-init to review it.';
   r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: emptyDir }, { CLAUDE_PLUGIN_ROOT: fakeRoot });
   j = parse(r.out); c = ctx(j);
@@ -364,17 +750,18 @@ function tests() {
   const realRules = fs.readFileSync(path.join(realCore, 'orchestrator.md'), 'utf8').trimEnd();
   r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: plainDir });
   c = ctx(parse(r.out));
-  const hasPlaceholders = /\{\{(context-budget|main-notice|main-hard|main-remind|contract-path|working-path)\}\}/.test(realRules);
+  const hasPlaceholders = /\{\{(context-budget|main-notice|main-hard|main-remind|contract-path|working-path|state-dir)\}\}/.test(realRules);
   const realExpected = realRules.split('{{context-budget}}').join(K(DEFAULT_BUDGET)).split('{{main-notice}}').join(K(DEFAULT_MAIN_NOTICE))
     .split('{{main-hard}}').join(K(DEFAULT_MAIN_HARD)).split('{{main-remind}}').join(K(MAIN_REMIND_STEP))
-    .split('{{contract-path}}').join(path.join(plainDir, common.CONTRACT)).split('{{working-path}}').join(path.join(realCore, 'working.md'));
+    .split('{{contract-path}}').join(path.join(plainDir, common.CONTRACT)).split('{{working-path}}').join(path.join(realCore, 'working.md'))
+    .split('{{state-dir}}').join('.heliotrop');
   check('real orchestrator.md: rules with the defaults and paths substituted, no contract text, no placeholder left',
     r.code === 0 && c === `${realExpected}\n` && !c.includes('{{'),
     `placeholders in orchestrator.md: ${hasPlaceholders ? 'yes' : 'not yet'}; len=${c.length}`);
   // The injection with the real rules and a typical contract (this repository's own) stays within 8000 characters:
   // Claude Code keeps about 10k characters of hook context and replaces the rest with a preview.
   const typicalDir = path.join(W, 'typical');
-  writeContract(typicalDir, fs.readFileSync(path.join(REPO, common.CONTRACT), 'utf8'));
+  writeContract(typicalDir, fs.readFileSync(path.join(REPO, common.contractFile(REPO)), 'utf8'));
   r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: typicalDir });
   c = ctx(parse(r.out));
   check('real orchestrator.md with a typical contract: injection <= 8000 chars, contract path in it',
@@ -452,9 +839,11 @@ function tests() {
   check('plugin.json version equals the newest CHANGELOG heading', version && version === heading, `plugin.json=${version} CHANGELOG=${heading}`);
 
   // Every hook parses.
-  for (const f of fs.readdirSync(HOOKS).filter((n) => n.endsWith('.js'))) {
-    const s = spawnSync(process.execPath, ['--check', path.join(HOOKS, f)], { encoding: 'utf8' });
-    check(`node --check ${f}`, s.status === 0, (s.stderr || '').trim().split('\n')[0] || 'ok');
+  for (const [host, dir] of [['Claude', HOOKS], ['Codex', path.join(REPO, 'adapters', 'codex', 'hooks')]]) {
+    for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.js'))) {
+      const s = spawnSync(process.execPath, ['--check', path.join(dir, f)], { encoding: 'utf8' });
+      check(`node --check ${host} ${f}`, s.status === 0, (s.stderr || '').trim().split('\n')[0] || 'ok');
+    }
   }
 }
 

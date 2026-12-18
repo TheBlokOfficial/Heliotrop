@@ -6,8 +6,9 @@ argument-hint: "[queue item or topic]"
 
 # Start a session
 
-Without a contract (`.claude/heliotrop/contract.md`, or `.claude/contract.md` before migration), say the engine is not
-set up in this project, point to `/heliotrop:helio-init` and stop.
+Use the contract and active engine area from the orchestrator rules. Resolve the contract in this order when
+checking setup: `.heliotrop/contract.md`, `.claude/heliotrop/contract.md` (4.x), `.claude/contract.md` (3.x).
+Without one, say the engine is not set up in this project, point to `/heliotrop:helio-init` and stop.
 
 Carry out the orchestrator `## Session start`. A handover's resume phrase as the argument, or no argument, is a bare
-opening; any other argument (a queue item or another topic) takes the place of the first queue item in step 3.
+opening; any other argument (a queue item or another topic) takes the place of the first queue item in step 2.

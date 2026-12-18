@@ -7,7 +7,7 @@ odhaczany, nie usuwany; zakończony etap zwija się do jednej linii. -->
 ## Gdzie jesteśmy
 
 Wersje do 3.1 są gotowe. Wersja 4.0 jest gotowa ([notatka projektowa](design/heliotrop-4.0.md)): silnik nie wchodzi
-do projektu. Wszystko, co należy do silnika, leży w `.claude/heliotrop/` (kontrakt `contract.md`); bez bloku w
+do projektu. Wszystko, co należy do silnika, leży w jednym katalogu (w 4.x `.claude/heliotrop/`, od 5.0 `.heliotrop/`; kontrakt `contract.md`); bez bloku w
 `CLAUDE.md` i bez narzucanych dokumentów. Silnik wymaga jakości dokumentów, nie ich rodzaju: dokumenty projektu
 zostają w projekcie, w jego formatach, a kontrakt tylko na nie wskazuje. Projekty 3.x działają dalej, dopóki
 `/heliotrop:helio-init` ich nie zmigruje. Wersja 4.1 jest gotowa ([rejestr](decisions.md)): sekcja `Core rules` zamiast
@@ -19,13 +19,14 @@ silnik proponuje domyślne z `helio-write-doc`, a do decyzji aktualizuje dokumen
 nie skracając); `helio-end` to lista sześciu kroków; każdy skill ma przedrostek `helio-` (`helio-init`, `helio-end`,
 `helio-protocol`, `helio-write-doc`), więc goła nazwa (`/helio-init`) nie koliduje z wbudowanym `/init` (H7).
 Istniejące kontrakty działają bez uruchamiania `/heliotrop:helio-init`; zmieniają się tylko nazwy komend (H8).
-Następny krok: obserwacja w prawdziwych projektach, w tym migracja z 3.x.
+Ostatnie wydanie to 4.6.0. Wersja 5.0.0 jest w przygotowaniu. Jeden build tworzy paczki dla Claude Code
+i lokalnego Codexa w aplikacji ChatGPT na Windows. Oba warianty korzystają z tego samego kontraktu,
+stanu i przekazania. Nowe konfiguracje zapisują je w `.heliotrop/`; wcześniejsze kontrakty nadal działają.
+Następny krok to próba obu wariantów na projekcie testowym. [Zmiany według wersji](../CHANGELOG.md)
 
 ## Czeka na Ciebie
 
-- Obserwacja wersji 4.2 w realnych sesjach i uwagi do kolejnej.
-- Przeinstalowanie wtyczki z wersji 4.2 (README). Komendy to teraz `/heliotrop:helio-init` (lub `/helio-init`) i
-  `/heliotrop:helio-end` (lub `/helio-end`); przekazanie robi `helio-end`.
+- Lokalna instalacja i przegląd hooków Codexa przed próbą w aplikacji ChatGPT. [Instrukcja](../README.md#codex-in-the-chatgpt-desktop-app-on-windows)
 
 ## Etapy
 
@@ -49,6 +50,16 @@ Następny krok: obserwacja w prawdziwych projektach, w tym migracja z 3.x.
 
 ### ✓ Heliotrop 4.2: krótkie wstrzyknięcie, kontrakt czytany na starcie, reguły dokumentów, przedrostek `helio-`, gotowe 2026-12-06 ([rejestr](decisions.md))
 
+### ✓ Heliotrop 4.3–4.6, wydania z 2026-12-06 do 2026-12-14 ([historia zmian](../CHANGELOG.md))
+
+### Heliotrop 5.0
+
+- [ ] Próba instalacji, odświeżenia kopii i odinstalowania Codexa w aplikacji ChatGPT na Windows.
+- [ ] Próba przekazania Claude Code → Codex → Claude Code oraz weryfikacja dwóch równoległych subagentów,
+  korekty raportu i dostępności pomiarów kontekstu.
+- [ ] Sprawdzenie, że aplikacja desktopowa pokazuje te modele (`/model`) i że uruchomiona rola heliotrop działa na
+  swoim modelu.
+
 ### Wdrożenie
 
 Silnik działa w prawdziwych sesjach, a jego zachowanie jest sprawdzone w praktyce.
@@ -58,7 +69,8 @@ Silnik działa w prawdziwych sesjach, a jego zachowanie jest sprawdzone w prakty
 - [ ] Pierwszy prawdziwy projekt (z kontraktem 3.x, notatkami 2.x lub kontraktem 1.x) przechodzi przez
   `/heliotrop:helio-init`, a jego sesje są obserwowane pod kątem: punktów kontekstu, zachowania strażnika, mapy
   dokumentów w kontrakcie, ścieżki kontraktu w subagentach (skill `helio-protocol`), raportu końcowego i przekazania.
-- [ ] Test odinstalowania: po usunięciu `.claude/heliotrop/` nic poza nim nie wspomina silnika i nic się nie psuje.
+- [ ] W projekcie po migracji sprawdzić, czy po wyłączeniu wtyczki i usunięciu `.heliotrop/` dokumenty
+  i instrukcje projektu pozostają użyteczne.
 
 ### Pomiar
 

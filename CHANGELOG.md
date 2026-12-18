@@ -3,6 +3,23 @@
 <!-- Changes visible to users of the engine, newest version first. Versions before 1.0.0 (the `stack` plugin, 0.1.0 to
 0.8.0) are described in the git log. -->
 
+## 5.0.0 — Unreleased
+
+- One build produces separate Claude Code and ChatGPT archives plus a local Codex development marketplace.
+  The Codex export targets local sessions in the ChatGPT desktop app on Windows. End-to-end desktop verification
+  is pending.
+- Both hosts share a project contract, state and handover. New setups use `.heliotrop/`. Legacy 4.x and 3.x
+  contracts continue to work until the user chooses migration. At session end, a changed or ambiguous handover
+  is preserved and any successor is saved separately for reconciliation.
+- Codex uses native subagents with shared role briefs and the report protocol. Automatic report correction
+  depends on agent identification. Context notices require attributable input measurements, and transcript
+  archiving depends on paths supplied by the host. Configured model overrides remain automatic in Claude Code.
+- In Codex, engine roles run as custom agents (`heliotrop-<role>`) with a per-role model and reasoning effort
+  instead of inheriting the parent model. The build generates them from `adapters/codex/agent-models.json`, and a
+  session-start hook syncs them to `~/.codex/agents/`. Uninstall leaves them; delete `heliotrop-*.toml` by hand.
+- On-edit commands now require local approval for the project and exact command on both hosts. Codex checks
+  successful `apply_patch` additions, updates and move destinations.
+
 ## 4.6.0 — 2026-12-14
 
 Upgrade: no setup run needed; without an `agent-model:` line nothing changes.

@@ -6,7 +6,7 @@
     {
       "name": "heliotrop",
       "source": "./plugins/heliotrop",
-      "description": "Project-agnostic orchestrator workflow driven by a contract in the engine's own directory (.claude/heliotrop/); it imposes the quality of the craft, not its kind, and the project's documents stay its own."
+      "description": "Project-agnostic orchestrator workflow driven by a shared project contract in .heliotrop/."
     }
   ]
 }

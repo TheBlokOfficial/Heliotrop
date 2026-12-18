@@ -1,0 +1,5 @@
+{
+  "haiku": { "model": "gpt-6-luna", "effort": "low" },
+  "sonnet": { "model": "gpt-6.2-sol", "effort": "medium" },
+  "opus": { "model": "gpt-6.3-astra", "effort": "high" }
+}

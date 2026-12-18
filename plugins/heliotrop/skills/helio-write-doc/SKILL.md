@@ -20,7 +20,7 @@ Applies to what the engine writes or updates: project documents, agent instructi
 7. Templates in `templates/` of this skill (`state`, `handover-note`, `decisions`, `adr`, `spec`, `changelog`) are
    defaults for a new document when the project has no form of its own; a project's own template, or its nearest
    similar document, wins. Document paths come from the contract.
-8. Text written outside `.claude/heliotrop/` never names the engine or its skills, unless the contract says otherwise.
+8. Text written outside the active engine area never names the engine or its skills, unless the contract says otherwise.
 
 ## Document rules
 
@@ -35,8 +35,8 @@ this skill's default templates.
 - Size limit: the template's limit, else propose one. A document stays within it. When an edit would exceed it,
   condense or remove finished content instead of growing.
 - Finished items are deleted, not kept as "Done" lists; the repository history and the decision register keep them.
-- The handover note is a single file the next session consumes: deleted at the end of the session that started from it,
-  rewritten only when something carries over.
+- The handover is one shared note, with a `## Handover` section in the active area's `state.md` as fallback.
+  At close, consume the unchanged incoming note as specified in `heliotrop:helio-end`.
 - Other recurring documents (session notes) are retained by count, never by age: keep the newest N, N from the
   document's rules; propose 5 when none is set.
 

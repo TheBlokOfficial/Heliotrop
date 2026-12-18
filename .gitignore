@@ -1,1 +1,4 @@
 build/*.partial
+/build/codex/
+/build/.heliotrop-*/
+/build/.heliotrop.lock

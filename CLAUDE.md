@@ -1,5 +1,5 @@
 ## Project
-A Claude Code plugin: a project-agnostic orchestrator workflow. Layout:
+A Claude Code and Codex plugin: a project-agnostic orchestrator workflow. Layout:
 
 - `plugins/heliotrop/`: the engine (orchestrator rules, skills, agents, hooks, templates).
 - `tests/hooks/`: hook smoke test on synthetic input.

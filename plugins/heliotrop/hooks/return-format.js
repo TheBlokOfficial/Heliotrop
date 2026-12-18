@@ -53,32 +53,14 @@ function lastReturn(input) {
   return null;
 }
 
-// The problems of a return, each as a short phrase; empty when it fits the format.
-function problems(text) {
-  const out = [];
-  const body = text.trim().replace(/^```[^\n]*\n|\n```$/g, '');
-  const lines = body.split('\n').filter((l) => l.trim());
-  if (lines.length > c.RETURN_MAX_LINES) out.push(`${lines.length} lines (max ${c.RETURN_MAX_LINES})`);
-  if (body.length > c.RETURN_MAX_CHARS) out.push(`${body.length} characters (max ${c.RETURN_MAX_CHARS})`);
-  const missing = c.RETURN_FIELDS.filter((f) => !new RegExp(`^\\s*[*_]*${f}[*_]*:`, 'mi').test(body));
-  if (missing.length) out.push(`missing fields: ${missing.join(', ')} (write "none" when empty)`);
-  return out;
-}
-
 function run(input) {
   if (input.stop_hook_active) return;
   if (!isEngineAgent(input.agent_type)) return;
   if (!c.findProjectDir(c.startDir(input))) return;
   const text = lastReturn(input);
   if (text === null) return;
-  const found = problems(text);
-  if (!found.length) return;
-  process.stdout.write(JSON.stringify({
-    decision: 'block',
-    reason: `Return format (helio-protocol, Return): ${found.join('; ')}. Return again in the fixed skeleton, every ` +
-      'field present, within the limit; move file lists, path:line citations, technical detail and process ' +
-      'narration into the Details document and keep only what the orchestrator decides on.',
-  }));
+  const reason = c.returnReason(text);
+  if (reason) process.stdout.write(JSON.stringify({ decision: 'block', reason }));
 }
 
 let raw = '';

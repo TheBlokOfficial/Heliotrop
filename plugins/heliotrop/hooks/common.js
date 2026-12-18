@@ -1,6 +1,5 @@
-// Shared by all hooks: the engine's numbers (the only place that states them), finding the project, reading the
-// contract (.claude/heliotrop/contract.md, or the 3.x .claude/contract.md until helio-init migrates it) and its
-// hook keys. Nothing here writes or prints.
+// Shared by both hosts: contract discovery, startup, context notices and agent returns.
+// The adapters handle host events and state. Nothing here writes or prints.
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -20,8 +19,10 @@ const ENGINE_AGENTS = ['doc-writer', 'implementer', 'researcher', 'reviewer', 't
 const STATE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const STATE_DIR = path.join(os.tmpdir(), 'heliotrop-context-budget');
 
-const CONTRACT = path.join('.claude', 'heliotrop', 'contract.md');
+const CONTRACT = path.join('.heliotrop', 'contract.md');
+const CONTRACT_4X = path.join('.claude', 'heliotrop', 'contract.md');
 const CONTRACT_3X = path.join('.claude', 'contract.md'); // read until helio-init migrates it
+const CONTRACTS = [CONTRACT, CONTRACT_4X, CONTRACT_3X];
 const LEGACY_NOTES = path.join('.claude', 'project.md');
 
 function readInput() {
@@ -44,9 +45,9 @@ function findUp(cwd, rels) {
   }
 }
 
-// The project dir: nearest directory from `cwd` upwards with a contract (4.x or 3.x path); null when there is none.
+// The nearest project wins. Within one project prefer 5.x, then 4.x, then 3.x.
 function findProjectDir(cwd) {
-  return findUp(cwd, [CONTRACT, CONTRACT_3X]);
+  return findUp(cwd, CONTRACTS);
 }
 
 // A directory with earlier-version project notes (`.claude/project.md`) and no contract; null otherwise.
@@ -54,9 +55,8 @@ function findLegacyDir(cwd) {
   return findProjectDir(cwd) ? null : findUp(cwd, [LEGACY_NOTES]);
 }
 
-// The contract file of a project dir, relative to it: the 4.x path when it exists, else the 3.x one.
 function contractFile(projectDir) {
-  return fs.existsSync(path.join(projectDir, CONTRACT)) ? CONTRACT : CONTRACT_3X;
+  return CONTRACTS.find((file) => fs.existsSync(path.join(projectDir, file))) || CONTRACT;
 }
 
 function readContract(projectDir) {
@@ -184,9 +184,112 @@ function formatK(n) {
   return `${Math.round(n / 1000)}k`;
 }
 
+// Read the contract for settings only. The session reads the document itself by absolute path.
+function startup(cwd, pluginRoot, initName) {
+  const projectDir = findProjectDir(cwd);
+  if (!projectDir) {
+    if (!findLegacyDir(cwd)) return null;
+    return {
+      context: 'Project notes from an earlier engine version found (.claude/project.md); the engine is inactive ' +
+        `until they are migrated with ${initName}.`,
+      user: '',
+    };
+  }
+  const file = contractFile(projectDir);
+  const contract = readContract(projectDir);
+  const points = readMainPoints(contract);
+  const slash = (p) => p.split(path.sep).join('/');
+  const values = {
+    'context-budget': describeBudget(contract),
+    'main-notice': formatK(points.notice),
+    'main-hard': formatK(points.hard),
+    'main-remind': formatK(MAIN_REMIND_STEP),
+    'contract-path': path.join(projectDir, file),
+    'state-dir': slash(path.dirname(file === CONTRACT ? CONTRACT : CONTRACT_4X)),
+    'working-path': path.join(pluginRoot, 'core', 'working.md'),
+  };
+  let rules;
+  try {
+    rules = fs.readFileSync(path.join(pluginRoot, 'core', 'orchestrator.md'), 'utf8');
+  } catch (e) {
+    const message = 'Cannot load core/orchestrator.md. Check the plugin installation.';
+    return { context: message, user: message };
+  }
+  // One pass so a path cannot introduce another placeholder.
+  rules = rules.replace(/\{\{([a-z-]+)\}\}/g, (match, key) => values[key] || match);
+  const notices = [];
+  if (file !== CONTRACT) {
+    const version = file === CONTRACT_4X ? '4.x' : '3.x';
+    notices.push(`Contract at the ${version} path ${slash(file)}: run ${initName} to migrate it to ${slash(CONTRACT)}.`);
+  }
+  if (!contract.trim()) notices.push(`Contract ${slash(file)} is empty or unreadable: the engine runs on its defaults; ` +
+    `run ${initName} to review it.`);
+  for (const line of invalidNumberLines(contract)) notices.push(`Contract line ignored, invalid value (the default applies): ${line}`);
+  const user = notices.join('\n');
+  return { context: rules.trimEnd() + '\n' + (user ? `\n${user}\n` : ''), user };
+}
+
+// Each adapter supplies the latest input measurement and the last level sent in this context.
+function contextNotice(contract, tokens, isAgent, model, sent = -1) {
+  if (!Number.isSafeInteger(tokens) || tokens <= 0) return null;
+  const k = formatK;
+  if (isAgent) {
+    const budget = readBudget(contract, model);
+    if (tokens < budget * WARN_AT) return null;
+    const level = tokens < budget ? 0 : 1 + Math.floor((tokens - budget) / (budget * REMIND_EVERY));
+    if (level <= sent) return null;
+    const text = level === 0
+      ? `Context budget: ~${k(tokens)} tokens of the ~${k(budget)} slice budget; plan to finish within it`
+      : level === 1
+        ? `Context budget: ~${k(tokens)} tokens, past the ~${k(budget)} slice budget; wrap up and return ` +
+          '`Status: partial`'
+        : `Context budget: ~${k(tokens)} tokens, far past the ~${k(budget)} slice budget; stop now and return ` +
+          '`Status: partial`';
+    return { level, context: `${text} (helio-protocol, Budget).`, user: '' };
+  }
+
+  const { notice, hard } = readMainPoints(contract);
+  if (tokens < notice) return null;
+  const level = tokens < hard ? 0 : 1 + Math.floor((tokens - hard) / MAIN_REMIND_STEP);
+  if (level <= sent) return null;
+  const rules = "; act on it per the orchestrator's `## Core rules`.";
+  if (level === 0) return {
+    level,
+    context: `Main context: ~${k(tokens)} tokens, notice point (~${k(notice)}) reached${rules}`,
+    user: `Main context: ~${k(tokens)} tokens. The context is large; planning the landing.`,
+  };
+  // A jump past the hard point still gets the hard-point notice first.
+  if (level === 1 || sent < 1) return {
+    level,
+    context: `Main context: ~${k(tokens)} tokens, hard point (~${k(hard)}) reached${rules}`,
+    user: `Main context: ~${k(tokens)} tokens, limit (~${k(hard)}) reached; handing over.`,
+  };
+  return {
+    level,
+    context: `Main context: ~${k(tokens)} tokens, past the ~${k(hard)} hard point; hand over now if not ` +
+      "done (orchestrator's `## Core rules`).",
+    user: `Main context: ~${k(tokens)} tokens, past the ~${k(hard)} limit.`,
+  };
+}
+
+function returnReason(text) {
+  const out = [];
+  const body = text.trim().replace(/^```[^\n]*\n|\n```$/g, '');
+  const lines = body.split('\n').filter((l) => l.trim());
+  if (lines.length > RETURN_MAX_LINES) out.push(`${lines.length} lines (max ${RETURN_MAX_LINES})`);
+  if (body.length > RETURN_MAX_CHARS) out.push(`${body.length} characters (max ${RETURN_MAX_CHARS})`);
+  const missing = RETURN_FIELDS.filter((f) => !new RegExp(`^\\s*[*_]*${f}[*_]*:`, 'mi').test(body));
+  if (missing.length) out.push(`missing fields: ${missing.join(', ')} (write "none" when empty)`);
+  if (!out.length) return '';
+  return `Return format (helio-protocol, Return): ${out.join('; ')}. Return again in the fixed skeleton, every ` +
+    'field present, within the limit; move file lists, path:line citations, technical detail and process ' +
+    'narration into the Details document and keep only what the orchestrator decides on.';
+}
+
 module.exports = {
   DEFAULT_BUDGET, DEFAULT_MAIN_NOTICE, DEFAULT_MAIN_HARD, MAIN_REMIND_STEP, WARN_AT, REMIND_EVERY, STATE_MAX_AGE_MS,
-  STATE_DIR, CONTRACT, CONTRACT_3X, LEGACY_NOTES, RETURN_MAX_LINES, RETURN_MAX_CHARS, RETURN_FIELDS, ENGINE_AGENTS,
+  STATE_DIR, CONTRACT, CONTRACT_4X, CONTRACT_3X, LEGACY_NOTES, RETURN_MAX_LINES, RETURN_MAX_CHARS, RETURN_FIELDS, ENGINE_AGENTS,
   readInput, startDir, findProjectDir, findLegacyDir, contractFile, readContract, parseTokens, readBudget,
   describeBudget, readAgentModel, readMainPoints, invalidNumberLines, readOnEdit, formatK,
+  startup, contextNotice, returnReason,
 };

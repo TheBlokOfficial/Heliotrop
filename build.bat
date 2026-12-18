@@ -1,11 +1,12 @@
 @echo off
-rem Packs the plugin into build\heliotrop-<version>.zip (wrapper for build.ps1).
-rem Usage: build.bat
+rem Usage: build.bat [-OutputDir "path"]
 
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0build.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0build.ps1" %*
+set "result=%errorlevel%"
 
 if errorlevel 1 (
     echo.
     echo Build FAILED.
 )
-pause
+if "%~1"=="" pause
+exit /b %result%

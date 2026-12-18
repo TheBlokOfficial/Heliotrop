@@ -5,6 +5,44 @@ adds the lasting decisions of a session. A changed decision gets a new entry
 that names the one it replaces; the old entry gets `Superseded by: <date> <title>`. Entries before 2026-10-30 were
 reconstructed from commit messages; their source is the commit. -->
 
+## 2026-12-18: Codex roles as custom agents with their own model
+
+- Decision: the Codex build generates `heliotrop-<role>.toml` agents with model and reasoning effort mapped from the
+  Claude alias (`adapters/codex/agent-models.json`; an unmapped alias fails the build). A Codex session-start hook
+  syncs the marked files to `$CODEX_HOME/agents/` or `~/.codex/agents/`. The orchestrator spawns
+  `agent_type: heliotrop-<role>` with a self-contained brief, not a full-history fork.
+- Reason: Codex plugins cannot bundle agents, and a hook cannot change a spawn's model without granting permission;
+  agent files are the only reliable per-role route. Without them every subagent ran on the flagship model.
+- Source: user decision for 5.0.0.
+- Replaces the model inheritance in 2026-12-18 One engine, two local plugin exports.
+
+## 2026-12-18: One engine, two local plugin exports
+
+- Decision: maintain shared rules, skills, roles and hook logic in the Claude plugin tree. Keep Codex-specific
+  handlers in an adapter and derive both archives and the Codex development marketplace in a single build.
+  Codex uses native subagents with role briefs and model inheritance. Hook responses rely on attributable data
+  from the host, with an orchestrator check when automatic report validation is unavailable.
+- Reason: keep the Claude development loop and ship a local Windows desktop package without duplicating engine rules.
+- Source: user decision for 5.0.0. [Implementation brief](sessions/heliotrop-5.0-brief.md)
+- Limits the 2026-12-14 model-hook decision below to Claude Code.
+- Superseded in part by: 2026-12-18 Codex roles as custom agents with their own model (model inheritance)
+
+## 2026-12-18: Shared project state with guarded handover consumption
+
+- Decision: new setups use `.heliotrop/`. Both hosts read the same active contract and state, including legacy
+  4.x and 3.x setups. Migration requires approval. Before consuming a shared handover, recheck its selected
+  location and exact contents against startup. Preserve competing changes and save a needed successor separately.
+- Reason: allow resumption across hosts while preserving work from overlapping sessions.
+- Source: user decision for 5.0.0.
+- Supersedes in part the 2026-12-06 decisions on consuming handovers and the legacy fallback state location.
+
+## 2026-12-18: Explicit local approval for project edit checks
+
+- Decision: both hosts require approval outside the checkout for the physical project directory and exact
+  `on-edit:` command. The user grants and revokes approval with the hook helper.
+- Reason: a checkout's contract can declare the command while authorization remains with the local user.
+- Source: user decision for 5.0.0. [Implementation brief](sessions/heliotrop-5.0-brief.md)
+
 ## 2026-12-14: Agent model set by the contract, applied by a hook
 
 - Decision: the contract `## Overrides` line `agent-model: <agent> <model>, ..., default <model>` sets the model of
@@ -13,6 +51,8 @@ reconstructed from commit messages; their source is the commit. -->
 - Reason: the frontmatter model cannot be changed per project, and relying on the orchestrator to pass `model` on
   every call failed whenever it forgot.
 - Source: Heliotrop 4.6.0
+- Scope updated by 2026-12-18 One engine, two local plugin exports.
+
 ## 2026-12-06: Fixed return skeleton with a hard limit
 
 - Decision: a subagent returns a fixed skeleton of one-line fields, each always present (`none` when empty): Status,
@@ -30,6 +70,8 @@ reconstructed from commit messages; their source is the commit. -->
   carries over: start from the queue.
 - Why: with notes written only when work stayed in flight and the newest N kept, a session that left nothing in flight
   was followed by one that read a stale "newest" note.
+- Superseded in part by 2026-12-18 Shared project state with guarded handover consumption.
+
 ## 2026-12-06: Lean core documents: engine mechanics only, the orchestrator as a lead
 
 - Decision: the engine imposes only the cooperation of user, orchestrator and subagents and its own mechanics (context

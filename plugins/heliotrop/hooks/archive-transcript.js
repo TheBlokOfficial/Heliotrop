@@ -1,5 +1,5 @@
 // Stop: keep a copy of the session's transcripts for later analysis, because the desktop app may delete them later.
-// Only in projects with a contract (.claude/heliotrop/contract.md, or the 3.x .claude/contract.md). Never fails the
+// Only in projects with a contract, including supported legacy paths. Never fails the
 // session: silent, always exit 0.
 'use strict';
 const fs = require('fs');

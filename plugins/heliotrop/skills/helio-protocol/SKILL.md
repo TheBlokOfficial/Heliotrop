@@ -6,10 +6,11 @@ user-invocable: false
 
 # Subagent protocol
 
-1. Contract: read `.claude/heliotrop/contract.md` (in a project not yet migrated, `.claude/contract.md`) if it exists
-   and follow it. It maps the project; the project facts live in the project's own files it points to. Without a
-   contract, work from the brief. Never write the engine's name outside `.claude/heliotrop/` unless the contract says
-   otherwise.
+1. Contract: read the first existing contract: `.heliotrop/contract.md`, `.claude/heliotrop/contract.md`,
+   `.claude/contract.md`. Use `.heliotrop/` as the active engine area for a current or absent contract and
+   `.claude/heliotrop/` for either legacy contract. Follow the contract and its pointers to the project's own
+   files. Without a contract, work from the brief. Keep the engine's name inside the active area unless the
+   contract says otherwise.
 2. Reading: read what the brief names first. When it names a section, read only that section (Grep for its heading,
    then read the range); read a whole file only when it is short or you need all of it. Never re-read what you have,
    including a file after your own edit, and never print a whole file through the shell.
@@ -48,6 +49,6 @@ user-invocable: false
 
    Never in the return: file-by-file change lists, `path:line` citations, technical detail meant for the next agent
    (values, layouts, API notes), process narration, how you checked your own work. Such detail is not dropped, it
-   moves: write it to the document the brief names, else to `.claude/heliotrop/returns/<agent>-<topic>.md` (the
+   moves: write it to the document the brief names, else to `returns/<agent>-<topic>.md` in the active engine area (the
    orchestrator deletes it once consumed), and give its path under Details. A partial return must name there the
    handover file with the steps not done and the state they start from.

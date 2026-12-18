@@ -2,8 +2,8 @@
 
 ## Project
 <!-- Map of the project, pointers only: where the project's own documents (conventions, rules, glossary, what never to touch), the code and its entry points are. -->
-Layout, conventions and always/never rules: root `CLAUDE.md`. Engine source: `plugins/heliotrop/`; hook tests:
-`tests/hooks/`; build: `build.ps1` (zip into `build/`).
+Layout, conventions and always/never rules: root `CLAUDE.md`. Shared engine source: `plugins/heliotrop/`.
+Codex adapter: `adapters/codex/`. Hook tests: `tests/hooks/`. Packaging: `scripts/stage.js` and `build.ps1`.
 
 ## Language
 <!-- Conversation language; where the project states the language of its documents, code and commits, if it does. -->
@@ -22,8 +22,8 @@ Change cycle:
 
 ## Checks
 <!-- Check commands; optional line "on-edit: <command> {file}" runs after each file edit, written at the start of a line. -->
-`node tests/hooks/test.js`, then `node --check <hook>` for each file in `plugins/heliotrop/hooks/*.js`. Run them when a
-hook changed.
+Run `node tests/hooks/test.js` when hooks change. It covers both hosts and runs syntax checks for their hooks.
+Run `./build.ps1` when packaging changes. It verifies both archives and stages the Codex plugin in `build/codex/`.
 
 ## Documents
 <!-- The documents the engine works through (state of work, decisions, handover notes, others): path or outside location, purpose, format; "read-only" where the engine only reads. A declined proposal: the document and the date. -->

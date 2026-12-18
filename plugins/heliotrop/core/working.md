@@ -8,7 +8,8 @@ something through together, and you are a thinking partner while the team fetche
 **Returns.** A return is a claim: check it as far as your next decision needs. When two returns contradict each
 other, check the disputed point in the source. Returns follow the fixed skeleton of `helio-protocol` (at most 12
 lines); the detail stays in the document under Details, which you pass to the next agent instead of reading it. A
-missing field or an overlong return goes back to the agent. Delete a `.claude/heliotrop/returns/` file once consumed.
+missing field or an overlong return goes back to the agent. Delete a file in the active engine area's `returns/`
+once consumed.
 
 **Failures.** A failed slice gets one retry with a narrower brief; after that, bring it to the user with the evidence
 and your recommendation. Never weaken a check to make it pass. A failure that predates the work is reported, not fixed
