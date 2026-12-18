@@ -19,10 +19,9 @@ const ENGINE_AGENTS = ['doc-writer', 'implementer', 'researcher', 'reviewer', 't
 const STATE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const STATE_DIR = path.join(os.tmpdir(), 'heliotrop-context-budget');
 
-const CONTRACT = path.join('.heliotrop', 'contract.md');
-const CONTRACT_4X = path.join('.claude', 'heliotrop', 'contract.md');
+const CONTRACT = path.join('.claude', 'heliotrop', 'contract.md');
 const CONTRACT_3X = path.join('.claude', 'contract.md'); // read until helio-init migrates it
-const CONTRACTS = [CONTRACT, CONTRACT_4X, CONTRACT_3X];
+const CONTRACTS = [CONTRACT, CONTRACT_3X];
 const LEGACY_NOTES = path.join('.claude', 'project.md');
 
 function readInput() {
@@ -45,7 +44,7 @@ function findUp(cwd, rels) {
   }
 }
 
-// The nearest project wins. Within one project prefer 5.x, then 4.x, then 3.x.
+// The nearest project wins. Within one project prefer the current path, then 3.x.
 function findProjectDir(cwd) {
   return findUp(cwd, CONTRACTS);
 }
@@ -205,7 +204,7 @@ function startup(cwd, pluginRoot, initName) {
     'main-hard': formatK(points.hard),
     'main-remind': formatK(MAIN_REMIND_STEP),
     'contract-path': path.join(projectDir, file),
-    'state-dir': slash(path.dirname(file === CONTRACT ? CONTRACT : CONTRACT_4X)),
+    'state-dir': slash(path.dirname(CONTRACT)),
     'working-path': path.join(pluginRoot, 'core', 'working.md'),
   };
   let rules;
@@ -219,8 +218,7 @@ function startup(cwd, pluginRoot, initName) {
   rules = rules.replace(/\{\{([a-z-]+)\}\}/g, (match, key) => values[key] || match);
   const notices = [];
   if (file !== CONTRACT) {
-    const version = file === CONTRACT_4X ? '4.x' : '3.x';
-    notices.push(`Contract at the ${version} path ${slash(file)}: run ${initName} to migrate it to ${slash(CONTRACT)}.`);
+    notices.push(`Contract at the 3.x path ${slash(file)}: run ${initName} to migrate it to ${slash(CONTRACT)}.`);
   }
   if (!contract.trim()) notices.push(`Contract ${slash(file)} is empty or unreadable: the engine runs on its defaults; ` +
     `run ${initName} to review it.`);
@@ -288,7 +286,7 @@ function returnReason(text) {
 
 module.exports = {
   DEFAULT_BUDGET, DEFAULT_MAIN_NOTICE, DEFAULT_MAIN_HARD, MAIN_REMIND_STEP, WARN_AT, REMIND_EVERY, STATE_MAX_AGE_MS,
-  STATE_DIR, CONTRACT, CONTRACT_4X, CONTRACT_3X, LEGACY_NOTES, RETURN_MAX_LINES, RETURN_MAX_CHARS, RETURN_FIELDS, ENGINE_AGENTS,
+  STATE_DIR, CONTRACT, CONTRACT_3X, LEGACY_NOTES, RETURN_MAX_LINES, RETURN_MAX_CHARS, RETURN_FIELDS, ENGINE_AGENTS,
   readInput, startDir, findProjectDir, findLegacyDir, contractFile, readContract, parseTokens, readBudget,
   describeBudget, readAgentModel, readMainPoints, invalidNumberLines, readOnEdit, formatK,
   startup, contextNotice, returnReason,

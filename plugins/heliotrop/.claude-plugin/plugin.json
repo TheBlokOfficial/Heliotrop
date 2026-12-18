@@ -1,6 +1,6 @@
 {
   "name": "heliotrop",
   "version": "5.0.0",
-  "description": "Project-agnostic orchestrator workflow for Claude Code. The main session plans, decides and talks with the user while subagents read and execute. A shared project contract in .heliotrop/ defines the workflow.",
+  "description": "Project-agnostic orchestrator workflow for Claude Code. The main session plans, decides and talks with the user while subagents read and execute. A shared project contract in .claude/heliotrop/ defines the workflow.",
   "author": { "name": "TheBlok" }
 }

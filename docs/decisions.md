@@ -5,6 +5,17 @@ adds the lasting decisions of a session. A changed decision gets a new entry
 that names the one it replaces; the old entry gets `Superseded by: <date> <title>`. Entries before 2026-10-30 were
 reconstructed from commit messages; their source is the commit. -->
 
+## 2026-12-18: Engine area stays in .claude/heliotrop, CLAUDE.md as the only instruction file
+
+- Decision: the engine area in projects stays `.claude/heliotrop/` as in 4.x; `.heliotrop/` is never used. Projects
+  keep everything agent-related under `.claude/` and `CLAUDE.md` as the only instruction file, with no `AGENTS.md`.
+  Codex reads the same area, and its project rules from `CLAUDE.md` through `project_doc_fallback_filenames` in
+  `~/.codex/config.toml`. The older 3.x fallback stays; 4.x projects need no migration.
+- Reason: the plugin is Claude-first and Codex is a guest; one agent directory and one instruction file keep the
+  project clean. No released version used `.heliotrop/`, so no compatibility path is needed.
+- Source: user decision, 2026-12-18.
+- Supersedes in part the `.heliotrop/` location and the 4.x migration in 2026-12-18 Shared project state with guarded handover consumption.
+
 ## 2026-12-18: Codex roles as custom agents with their own model
 
 - Decision: the Codex build generates `heliotrop-<role>.toml` agents with model and reasoning effort mapped from the
@@ -35,6 +46,7 @@ reconstructed from commit messages; their source is the commit. -->
 - Reason: allow resumption across hosts while preserving work from overlapping sessions.
 - Source: user decision for 5.0.0.
 - Supersedes in part the 2026-12-06 decisions on consuming handovers and the legacy fallback state location.
+- Superseded in part by: 2026-12-18 Engine area stays in .claude/heliotrop, CLAUDE.md as the only instruction file (the `.heliotrop/` location and 4.x migration)
 
 ## 2026-12-18: Explicit local approval for project edit checks
 

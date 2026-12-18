@@ -19,8 +19,12 @@ function inside(root, file) {
 
 // Keep trust out of the project, even through a junction or a redirected home directory.
 function approvalFile(root, create) {
-  let dir = fs.realpathSync.native(os.homedir());
-  for (const part of ['.heliotrop', 'on-edit']) {
+  // ~/.claude is often a link (dotfile managers): resolve it, then require real directories below it.
+  const claude = path.join(fs.realpathSync.native(os.homedir()), '.claude');
+  if (create && !fs.existsSync(claude)) fs.mkdirSync(claude, { mode: 0o700 });
+  let dir = fs.realpathSync.native(claude);
+  if (inside(root, dir)) throw new Error('Cannot store on-edit approvals inside a project.');
+  for (const part of ['heliotrop', 'on-edit']) {
     dir = path.join(dir, part);
     if (inside(root, dir)) throw new Error('Cannot store on-edit approvals inside a project.');
     if (create && !fs.existsSync(dir)) fs.mkdirSync(dir, { mode: 0o700 });

@@ -6,9 +6,8 @@ user-invocable: false
 
 # Subagent protocol
 
-1. Contract: read the first existing contract: `.heliotrop/contract.md`, `.claude/heliotrop/contract.md`,
-   `.claude/contract.md`. Use `.heliotrop/` as the active engine area for a current or absent contract and
-   `.claude/heliotrop/` for either legacy contract. Follow the contract and its pointers to the project's own
+1. Contract: read the first existing contract: `.claude/heliotrop/contract.md`, then the 3.x
+   `.claude/contract.md`. The active engine area is `.claude/heliotrop/`. Follow the contract and its pointers to the project's own
    files. Without a contract, work from the brief. Keep the engine's name inside the active area unless the
    contract says otherwise.
 2. Reading: read what the brief names first. When it names a section, read only that section (Grep for its heading,

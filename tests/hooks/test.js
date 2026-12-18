@@ -122,14 +122,12 @@ function codexTests() {
   r = start('startup', { cwd: legacyDir });
   check('Codex legacy project notes use the Codex init name', /migrated with \$helio-init/.test(ctx(cleanJson(r))), r.out);
   const fallback = path.join(W, 'Codex fallback');
-  for (const [version, rel] of [['3.x', common.CONTRACT_3X], ['4.x', common.CONTRACT_4X]]) {
-    writeContract(fallback, CONTRACT_TEXT, rel);
-    r = start('resume', { cwd: fallback });
-    const j = cleanJson(r);
-    check(`Codex resume with a ${version} fallback injects its path and migration advice`,
-      ctx(j).includes(path.join(fallback, rel)) && j?.systemMessage?.includes(`the ${version} path`) &&
-      j.systemMessage.includes('$helio-init'), r.err || j?.systemMessage);
-  }
+  writeContract(fallback, CONTRACT_TEXT, common.CONTRACT_3X);
+  r = start('resume', { cwd: fallback });
+  const jf = cleanJson(r);
+  check('Codex resume with a 3.x fallback injects its path and migration advice',
+    ctx(jf).includes(path.join(fallback, common.CONTRACT_3X)) && jf?.systemMessage?.includes('the 3.x path') &&
+    jf.systemMessage.includes('$helio-init'), r.err || jf?.systemMessage);
   for (const source of ['startup', 'resume']) {
     r = start(source);
     const j = cleanJson(r);
@@ -633,6 +631,18 @@ function tests() {
   check('on-edit revokes local trust', silent(r), r.err);
   r = run('post-edit.js', edit);
   check('revoked on-edit requires local approval again', r.code === 2 && /require local approval/.test(r.err), r.err.trim());
+  // ~/.claude is often a link (dotfile managers): trust still works through it.
+  const linkHome = path.join(W, 'link-home');
+  const linkTarget = path.join(W, 'link-target');
+  fs.mkdirSync(linkHome, { recursive: true });
+  fs.mkdirSync(linkTarget, { recursive: true });
+  let linked = true;
+  try { fs.symlinkSync(linkTarget, path.join(linkHome, '.claude'), 'junction'); } catch (e) { linked = false; }
+  if (linked) {
+    const linkEnv = { HOME: linkHome, USERPROFILE: linkHome };
+    r = runScript(path.join(HOOKS, 'on-edit.js'), undefined, ['trust', editDir, failingCommand], linkEnv);
+    check('on-edit trusts through a linked ~/.claude', silent(r) && fs.existsSync(path.join(linkTarget, 'heliotrop', 'on-edit')), r.err);
+  }
   // The path reaches the command as data: `$(...)`, `$HOME` and quotes are neither run nor expanded.
   const literalDir = path.join(W, 'literal');
   const received = path.join(literalDir, 'received.txt');
@@ -695,7 +705,7 @@ function tests() {
   check('CLAUDE_PROJECT_DIR is walked up as well', ctx(parse(r.out)) === c, `len=${ctx(parse(r.out)).length}`);
 
   // A 3.x contract (.claude/contract.md) still works, with a migration notice after it, also shown to the user.
-  const migrateLine = 'Contract at the 3.x path .claude/contract.md: run /heliotrop:helio-init to migrate it to .heliotrop/contract.md.';
+  const migrateLine = 'Contract at the 3.x path .claude/contract.md: run /heliotrop:helio-init to migrate it to .claude/heliotrop/contract.md.';
   const oldDir = path.join(W, 'old3x');
   writeContract(oldDir, CONTRACT_TEXT, common.CONTRACT_3X);
   r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: oldDir }, { CLAUDE_PLUGIN_ROOT: fakeRoot });
@@ -709,14 +719,13 @@ function tests() {
   r = run('context-budget.js', Object.assign({}, sub, { agent_id: 'old3x', cwd: oldDir })); j = parse(r.out);
   check('3.x contract: context-budget reads its override', j && /~45k tokens of the ~50k/.test(ctx(j)), ctx(j).slice(0, 90));
 
-  // All supported contracts present: the canonical one wins, with no migration notice.
+  // Both contracts present: the canonical one wins, with no migration notice.
   const bothDir = path.join(W, 'both');
   writeContract(bothDir, CONTRACT_TEXT);
   writeContract(bothDir, '# Old contract\ncontext-budget: 10k\n', common.CONTRACT_3X);
-  writeContract(bothDir, '# Old contract\ncontext-budget: 20k\n', common.CONTRACT_4X);
   r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: bothDir }, { CLAUDE_PLUGIN_ROOT: fakeRoot });
   j = parse(r.out); c = ctx(j);
-  check('all contracts: the canonical one wins, no migration notice',
+  check('both contracts: the canonical one wins, no migration notice',
     c.includes(pathLines(path.join(bothDir, common.CONTRACT), fakeWorking)) && !c.includes('We ship on Fridays') && !c.includes('# Old contract') &&
     c.includes(expectedLine('50k', '120k', '180k', K(MAIN_REMIND_STEP))) && !c.includes('/heliotrop:helio-init') && !j.systemMessage,
     JSON.stringify(c.slice(-120)));
@@ -735,7 +744,7 @@ function tests() {
   // An empty (whitespace only) contract: the rules are still injected, one notice line follows, also shown to the user.
   const emptyDir = path.join(W, 'emptycontract');
   writeContract(emptyDir, ' \n\n');
-  const emptyNotice = 'Contract .heliotrop/contract.md is empty or unreadable: the engine runs on its defaults; run ' +
+  const emptyNotice = 'Contract .claude/heliotrop/contract.md is empty or unreadable: the engine runs on its defaults; run ' +
     '/heliotrop:helio-init to review it.';
   r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: emptyDir }, { CLAUDE_PLUGIN_ROOT: fakeRoot });
   j = parse(r.out); c = ctx(j);
@@ -754,7 +763,7 @@ function tests() {
   const realExpected = realRules.split('{{context-budget}}').join(K(DEFAULT_BUDGET)).split('{{main-notice}}').join(K(DEFAULT_MAIN_NOTICE))
     .split('{{main-hard}}').join(K(DEFAULT_MAIN_HARD)).split('{{main-remind}}').join(K(MAIN_REMIND_STEP))
     .split('{{contract-path}}').join(path.join(plainDir, common.CONTRACT)).split('{{working-path}}').join(path.join(realCore, 'working.md'))
-    .split('{{state-dir}}').join('.heliotrop');
+    .split('{{state-dir}}').join('.claude/heliotrop');
   check('real orchestrator.md: rules with the defaults and paths substituted, no contract text, no placeholder left',
     r.code === 0 && c === `${realExpected}\n` && !c.includes('{{'),
     `placeholders in orchestrator.md: ${hasPlaceholders ? 'yes' : 'not yet'}; len=${c.length}`);

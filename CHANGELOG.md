@@ -5,11 +5,16 @@
 
 ## 5.0.0 — Unreleased
 
+Upgrade: no setup run needed; a project with an `on-edit:` line needs local approval (`hooks/on-edit.js trust`)
+before its check runs.
+
 - One build produces separate Claude Code and ChatGPT archives plus a local Codex development marketplace.
   The Codex export targets local sessions in the ChatGPT desktop app on Windows. End-to-end desktop verification
   is pending.
-- Both hosts share a project contract, state and handover. New setups use `.heliotrop/`. Legacy 4.x and 3.x
-  contracts continue to work until the user chooses migration. At session end, a changed or ambiguous handover
+- Both hosts share a project contract, state and handover. The engine area stays in
+  `.claude/heliotrop/` and `CLAUDE.md` is the only project instruction file; Codex reads both, with
+  `project_doc_fallback_filenames = ["CLAUDE.md"]` in `~/.codex/config.toml`. 4.x projects need no migration; a legacy
+  3.x contract still works until the user chooses migration. At session end, a changed or ambiguous handover
   is preserved and any successor is saved separately for reconciliation.
 - Codex uses native subagents with shared role briefs and the report protocol. Automatic report correction
   depends on agent identification. Context notices require attributable input measurements, and transcript

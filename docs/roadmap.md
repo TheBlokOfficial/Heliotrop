@@ -7,7 +7,7 @@ odhaczany, nie usuwany; zakończony etap zwija się do jednej linii. -->
 ## Gdzie jesteśmy
 
 Wersje do 3.1 są gotowe. Wersja 4.0 jest gotowa ([notatka projektowa](design/heliotrop-4.0.md)): silnik nie wchodzi
-do projektu. Wszystko, co należy do silnika, leży w jednym katalogu (w 4.x `.claude/heliotrop/`, od 5.0 `.heliotrop/`; kontrakt `contract.md`); bez bloku w
+do projektu. Wszystko, co należy do silnika, leży w jednym katalogu (`.claude/heliotrop/`; kontrakt `contract.md`); bez bloku w
 `CLAUDE.md` i bez narzucanych dokumentów. Silnik wymaga jakości dokumentów, nie ich rodzaju: dokumenty projektu
 zostają w projekcie, w jego formatach, a kontrakt tylko na nie wskazuje. Projekty 3.x działają dalej, dopóki
 `/heliotrop:helio-init` ich nie zmigruje. Wersja 4.1 jest gotowa ([rejestr](decisions.md)): sekcja `Core rules` zamiast
@@ -21,7 +21,7 @@ nie skracając); `helio-end` to lista sześciu kroków; każdy skill ma przedros
 Istniejące kontrakty działają bez uruchamiania `/heliotrop:helio-init`; zmieniają się tylko nazwy komend (H8).
 Ostatnie wydanie to 4.6.0. Wersja 5.0.0 jest w przygotowaniu. Jeden build tworzy paczki dla Claude Code
 i lokalnego Codexa w aplikacji ChatGPT na Windows. Oba warianty korzystają z tego samego kontraktu,
-stanu i przekazania. Nowe konfiguracje zapisują je w `.heliotrop/`; wcześniejsze kontrakty nadal działają.
+stanu i przekazania. Zapisują je w `.claude/heliotrop/`, a `CLAUDE.md` jest jedynym plikiem instrukcji projektu (bez `AGENTS.md`); projekty 4.x nie wymagają migracji, a stary kontrakt 3.x nadal działa.
 Następny krok to próba obu wariantów na projekcie testowym. [Zmiany według wersji](../CHANGELOG.md)
 
 ## Czeka na Ciebie
@@ -69,7 +69,7 @@ Silnik działa w prawdziwych sesjach, a jego zachowanie jest sprawdzone w prakty
 - [ ] Pierwszy prawdziwy projekt (z kontraktem 3.x, notatkami 2.x lub kontraktem 1.x) przechodzi przez
   `/heliotrop:helio-init`, a jego sesje są obserwowane pod kątem: punktów kontekstu, zachowania strażnika, mapy
   dokumentów w kontrakcie, ścieżki kontraktu w subagentach (skill `helio-protocol`), raportu końcowego i przekazania.
-- [ ] W projekcie po migracji sprawdzić, czy po wyłączeniu wtyczki i usunięciu `.heliotrop/` dokumenty
+- [ ] W projekcie po migracji sprawdzić, czy po wyłączeniu wtyczki i usunięciu `.claude/heliotrop/` dokumenty
   i instrukcje projektu pozostają użyteczne.
 
 ### Pomiar

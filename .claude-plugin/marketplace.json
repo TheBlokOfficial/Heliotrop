@@ -6,7 +6,7 @@
     {
       "name": "heliotrop",
       "source": "./plugins/heliotrop",
-      "description": "Project-agnostic orchestrator workflow driven by a shared project contract in .heliotrop/."
+      "description": "Project-agnostic orchestrator workflow driven by a shared project contract in .claude/heliotrop/."
     }
   ]
 }

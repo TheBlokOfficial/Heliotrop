@@ -4,7 +4,7 @@ A project-agnostic orchestrator plugin for Claude Code and local Codex in the Ch
 orchestrator works with the user, writes briefs and judges results. Subagents do the reading and execution, so the
 main context stays small.
 
-New setups keep engine-owned files in `.heliotrop/`, starting with `contract.md`. Both hosts use the same contract,
+Projects keep engine-owned files in `.claude/heliotrop/`, starting with `contract.md`. Both hosts use the same contract,
 state and handover. The contract points to project documents in their own locations and formats and records the
 rules each document follows. Setup can reference existing project instructions without editing them.
 
@@ -22,9 +22,9 @@ rules each document follows. Setup can reference existing project instructions w
 | Working with the user | The user sets a goal and the orchestrator leads the team to the result, or the user thinks something through and the orchestrator is a thinking partner while the team fetches facts. | `core/working.md` |
 | Failures | Conflicting returns are checked at the source; a failed slice is retried once, narrower, then goes to the user; no check is weakened. | `core/working.md` |
 | Guidance | Returns, failures, briefs, slices, communication, session end: a sentence or two each. Read at session start, not injected. | `core/working.md` |
-| Contract | `.heliotrop/contract.md` holds pointers, document rules and engine preferences in Project, Language, Workflow, Checks, Documents, User decisions, Overrides and Notes. Session start reads it from disk. Precedence follows the user, the contract and the engine in that order. | `skills/helio-init/contract-template.md` |
+| Contract | `.claude/heliotrop/contract.md` holds pointers, document rules and engine preferences in Project, Language, Workflow, Checks, Documents, User decisions, Overrides and Notes. Session start reads it from disk. Precedence follows the user, the contract and the engine in that order. | `skills/helio-init/contract-template.md` |
 | Documents | The contract records the purpose, template, lifecycle and size limit for each document the engine writes. For existing documents without rules, the engine proposes defaults and updates in place while awaiting a decision. If the project declines a state document, the engine uses `state.md` beside its engine files. | `core/orchestrator.md`, `skills/helio-write-doc/` |
-| Guard | Hooks require a contract. Legacy 4.x and 3.x contracts still work and prompt for migration; 1.x and 2.x project notes only prompt for setup. | `hooks/common.js` |
+| Guard | Hooks require a contract. A legacy 3.x contract still works and prompts for migration; 1.x and 2.x project notes only prompt for setup. | `hooks/common.js` |
 
 The numbers (subagent budget, main-context points, reminder step, warning share, state age, return limits) are set only in
 `hooks/common.js`. The rules the session receives show the values in effect for the project, including contract
@@ -96,7 +96,7 @@ node "C:\path to\heliotrop\hooks\on-edit.js" trust "C:\path to\project" 'node --
 node "C:\path to\heliotrop\hooks\on-edit.js" revoke "C:\path to\project"
 ```
 
-Changing the command or moving the project requires new approval. Approvals live in `~/.heliotrop/on-edit/`
+Changing the command or moving the project requires new approval. Approvals live in `~/.claude/heliotrop/on-edit/`
 outside the project. Checks run from the project root within a bounded timeout. Use the `{file}` placeholder or
 read the `ON_EDIT_FILE` environment variable in your check. Approving Codex plugin hooks is a separate step.
 
@@ -156,6 +156,10 @@ Tip: set `"promptCacheTtl": "1h"` in `~/.claude/settings.json`. The orchestrator
    so it refreshes the installed copy. Codex loads the plugin from its cache. Review hooks again when Codex marks
    them as changed, then open a fresh chat. [Local marketplace packaging](https://developers.openai.com/plugins/build/plugins)
 
+Codex reads project rules from `CLAUDE.md` when `~/.codex/config.toml` has
+`project_doc_fallback_filenames = ["CLAUDE.md"]`; projects keep no `AGENTS.md`, and Codex reads the engine area
+`.claude/heliotrop/` the same way Claude Code does.
+
 At the start of a session in a project with a contract, a Codex hook copies the role agent files
 (`heliotrop-<role>.toml`, marked `# heliotrop-managed`) to `$CODEX_HOME/agents/` or `~/.codex/agents/`, touching only
 marked files. A failure is non-fatal and shows a startup note; new files may take effect only from the next session.
@@ -166,11 +170,10 @@ report identification, context notices and cache refresh. This export targets lo
 
 ### Set up or upgrade a project
 
-Run `helio-init` for a new project or to request migration. Both hosts prefer `.heliotrop/contract.md`, then
-`.claude/heliotrop/contract.md`, then `.claude/contract.md`. A 4.x or 3.x project can keep working from its legacy
-contract and state while migration is pending. With approval, `helio-init` migrates the 4.x directory together
-with its state and checks for conflicts before moving it. In 3.x projects, it proposes how to handle the
-`CLAUDE.md` block and project documents. Projects with 1.x or 2.x notes at `.claude/project.md` need migration to
+Run `helio-init` for a new project or to request migration. Both hosts read `.claude/heliotrop/contract.md`,
+then the legacy `.claude/contract.md`. A 4.x project needs no migration. A 3.x project can keep working from its
+legacy contract while migration is pending; `helio-init` proposes how to handle the `CLAUDE.md` block and project
+documents. Projects with 1.x or 2.x notes at `.claude/project.md` need migration to
 activate the workflow. Project paths in the contract are relative to the project root. Resolve relative Markdown
 links from the file that contains them.
 
@@ -192,7 +195,7 @@ completed replacements if publishing either archive or the Codex marketplace fai
 ## Changing the engine
 
 This repository is the engine's source; its own working rules are in
-[.heliotrop/contract.md](.heliotrop/contract.md) and [CLAUDE.md](CLAUDE.md). Changes are listed in
+[.claude/heliotrop/contract.md](.claude/heliotrop/contract.md) and [CLAUDE.md](CLAUDE.md). Changes are listed in
 [CHANGELOG.md](CHANGELOG.md), lasting decisions in [docs/decisions.md](docs/decisions.md), the state and open work in
 [docs/roadmap.md](docs/roadmap.md). Design notes: [2.0](docs/design/heliotrop-2.0.md),
 [4.0](docs/design/heliotrop-4.0.md); 3.0 has no design note, its decisions are in the register.
