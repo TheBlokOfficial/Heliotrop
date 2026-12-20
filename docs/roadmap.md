@@ -19,10 +19,11 @@ silnik proponuje domyślne z `helio-write-doc`, a do decyzji aktualizuje dokumen
 nie skracając); `helio-end` to lista sześciu kroków; każdy skill ma przedrostek `helio-` (`helio-init`, `helio-end`,
 `helio-protocol`, `helio-write-doc`), więc goła nazwa (`/helio-init`) nie koliduje z wbudowanym `/init` (H7).
 Istniejące kontrakty działają bez uruchamiania `/heliotrop:helio-init`; zmieniają się tylko nazwy komend (H8).
-Ostatnie wydanie to 5.0.0 (2026-12-18); czeka na próbę w aplikacjach desktopowych. Jeden build tworzy paczki dla Claude Code
-i lokalnego Codexa w aplikacji ChatGPT na Windows. Oba warianty korzystają z tego samego kontraktu,
-stanu i przekazania. Zapisują je w `.claude/heliotrop/`, a `CLAUDE.md` jest jedynym plikiem instrukcji projektu (bez `AGENTS.md`); projekty 4.x nie wymagają migracji, a stary kontrakt 3.x nadal działa.
-Następny krok to próba obu wariantów na projekcie testowym. [Zmiany według wersji](../CHANGELOG.md)
+Ostatnie wydanie to 5.1.0 (2026-12-20). Obejmuje poprawki startu i delegowania w Codexie. Jeden build tworzy
+paczki dla Claude Code i lokalnego Codexa w aplikacji ChatGPT na Windows. Oba warianty korzystają z tego
+samego kontraktu, stanu i przekazania. Zapisują je w `.claude/heliotrop/`, a `CLAUDE.md` jest jedynym plikiem
+instrukcji projektu. Projekty 4.x nie wymagają migracji, a stary kontrakt 3.x nadal działa. Następny krok to
+próba obu wariantów na projekcie testowym. [Zmiany według wersji](../CHANGELOG.md#510--2026-12-20)
 
 ## Czeka na Ciebie
 
@@ -52,13 +53,13 @@ Następny krok to próba obu wariantów na projekcie testowym. [Zmiany według w
 
 ### ✓ Heliotrop 4.3–4.6, wydania z 2026-12-06 do 2026-12-14 ([historia zmian](../CHANGELOG.md))
 
-### Heliotrop 5.0
+### Heliotrop 5.0–5.1
 
 - [ ] Próba instalacji, odświeżenia kopii i odinstalowania Codexa w aplikacji ChatGPT na Windows.
+- [ ] Sprawdzenie startu Codexa przez `helio-start` w aplikacji ChatGPT, także gdy host pomija `SessionStart`.
 - [ ] Próba przekazania Claude Code → Codex → Claude Code oraz weryfikacja dwóch równoległych subagentów,
   korekty raportu i dostępności pomiarów kontekstu.
-- [ ] Sprawdzenie, że aplikacja desktopowa pokazuje te modele (`/model`) i że uruchomiona rola heliotrop działa na
-  swoim modelu.
+- [ ] Sprawdzenie delegowania z `agent_type` i bez niego, w tym modelu i poziomu rozumowania uruchomionej roli.
 
 ### Wdrożenie
 

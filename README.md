@@ -30,12 +30,11 @@ The numbers (subagent budget, main-context points, reminder step, warning share,
 `hooks/common.js`. The rules the session receives show the values in effect for the project, including contract
 overrides. Budgets can be set per model (`context-budget: opus 150k, sonnet 100k`) when the hook has the model ID.
 In Claude Code, `agent-model: researcher sonnet, verifier sonnet, default opus` sets the model for calls without
-an explicit model. In Codex the Claude aliases are tiers, and each role is a custom agent in three variants
-(`heliotrop-<role>-light|standard|strong`) with its own model and reasoning effort, so mechanical work does not run on
-the flagship model. The tier table is `adapters/codex/agent-models.json` (haiku = light: gpt-6-luna/low, sonnet =
-standard: gpt-6.2-sol/medium, opus = strong: gpt-6.3-astra/high); the build fails on an unmapped alias. The session
-start note maps the model names in a contract to variants and gives each role's default tier from `agent-model:`;
-budgets keyed by alias (`context-budget: opus 160k`) apply to the matching Codex model.
+an explicit model. In Codex the Claude aliases select tiers. The [tier table](adapters/codex/agent-models.json)
+maps Haiku (light) to `gpt-6-luna` with low effort, Sonnet (standard) to `gpt-6.2-sol` with medium effort,
+and Opus (strong) to `gpt-6.2-sol` with high effort. The start note gives each role's tier after applying
+`agent-model:` overrides. For models shared by multiple tiers, applying an alias budget such as
+`context-budget: opus 160k` requires spawn metadata that identifies the tier.
 
 ## Layout
 
@@ -113,7 +112,11 @@ read the `ON_EDIT_FILE` environment variable in your check. Approving Codex plug
 | `heliotrop:doc-writer` | sonnet | documents at the path the brief names, in the project's own form and language |
 | `heliotrop:verifier` | haiku | runs checks or a checklist, reports the outcome |
 
-Codex uses the same roles as individual briefs for native subagents. Subagents leave commits to the orchestrator.
+Codex uses the same roles as individual briefs for native subagents. When the spawn tool accepts `agent_type`
+and the selected `heliotrop-<role>-<tier>` variant is available, use it. Otherwise pass the tier's
+`model` and `reasoning_effort` explicitly. Start the self-contained brief with `HELIOTROP_ROLE=<role>`
+and include the absolute project, contract, role, protocol and applicable preload paths. Use `fork_turns: "none"`.
+Subagents leave commits to the orchestrator.
 
 ## Install
 
@@ -162,13 +165,19 @@ Codex reads project rules from `CLAUDE.md` when `~/.codex/config.toml` has
 `project_doc_fallback_filenames = ["CLAUDE.md"]`; projects keep no `AGENTS.md`, and Codex reads the engine area
 `.claude/heliotrop/` the same way Claude Code does.
 
-At the start of a session in a project with a contract, a Codex hook copies the role agent files
+Run `$helio-start` in the fresh chat. On every invocation, the skill runs the packaged read-only
+`hooks/codex-startup.js` from the project directory. It reads the contract and prints the startup context,
+including delegation instructions. With no `SessionStart` event, Heliotrop lacks the thread attribution
+needed for main-context reminders. Other hook features depend on the events and data the host supplies.
+
+When the Codex `SessionStart` hook runs in a project with a contract, it copies the role agent files
 (`heliotrop-<role>-<tier>.toml`, marked `# heliotrop-managed`) to `$CODEX_HOME/agents/` or `~/.codex/agents/`, touching only
 marked files. A failure is non-fatal and shows a startup note; new files may take effect only from the next session.
 No `[agents] default_subagent_model` setting is needed.
 
-The Windows desktop installation and live hook behavior still need an end-to-end trial, including native-agent
-report identification, context notices and cache refresh. This export targets local sessions.
+End-to-end verification in the Windows desktop app is pending for startup with and without `SessionStart`,
+both delegation paths, native-agent report identification, context notices and cache refresh.
+This export targets local sessions.
 
 ### Set up or upgrade a project
 

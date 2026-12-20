@@ -61,7 +61,7 @@ function frontmatter(file, source, expected) {
   return { description, fields: fields.slice(2), body: match[2].trimStart() };
 }
 
-// Translate only invocation tokens. Runtime variables belong to the SessionStart hook.
+// Translate only invocation tokens. Startup renders project-specific variables.
 function portable(text) {
   return text.replace(/(?<![\w./-])(?:\/?heliotrop:([\w-]+)|\/(helio-[\w-]+))/g, (_, id, short) => {
     assert(skills.includes(id || short) || roles.includes(id), 'Unknown skill or role: ' + (id || short));
@@ -130,11 +130,21 @@ for (const id of skills) {
   const file = dir + '/SKILL.md';
   const { description, fields, body } = frontmatter(file, read(codex, file), id);
   assert(fields.every(line => /^(?:user-invocable: false|argument-hint: ".+")$/.test(line)), 'Unknown skill metadata: ' + file);
-  const setup = id === 'helio-init'
-    ? 'For the survey, spawn a native subagent with `HELIOTROP_ROLE=researcher` on the first line. ' +
-      'Even before a contract or startup context exists, include instructions to read `../../roles/researcher.md` ' +
-      'and `../helio-protocol/SKILL.md`, resolving both from this skill’s directory.\n\n'
-    : '';
+  const setup = id === 'helio-start'
+    ? 'Run the packaged startup reader as the first step, even if no SessionStart context arrived. Resolve ' +
+      'the absolute path to `../../hooks/codex-startup.js` from this loaded skill’s directory. Run ' +
+      'Node with that path as a single quoted argument, using the user’s project directory as the tool workdir. ' +
+      'Use the rendered rules and delegation instructions. If setup is missing or inactive, follow the reader’s setup ' +
+      'direction and stop. If the reader fails or yields no rules, report the failure before proceeding.\n\n' +
+      'Before planning, read the applicable project instructions, contract and working guidance, then the state ' +
+      'document, handover when present and other required contract pointers. Resolve documents as directed in ' +
+      'Session start step 1 and report missing or ambiguous inputs. Identify the first task and its role before ' +
+      'delegating.\n\n'
+    : id === 'helio-init'
+      ? 'For the survey, spawn a native subagent with `HELIOTROP_ROLE=researcher` on the first line. ' +
+        'Even before a contract or startup context exists, include instructions to read `../../roles/researcher.md` ' +
+        'and `../helio-protocol/SKILL.md`, resolving both to absolute paths from this skill’s directory.\n\n'
+      : '';
   codex.set(file, '---\nname: ' + id + '\ndescription: ' + JSON.stringify(description) + '\n---\n\n' + setup + body);
   if (fields.includes('user-invocable: false')) {
     codex.set(dir + '/agents/openai.yaml', 'policy:\n  allow_implicit_invocation: false\n');

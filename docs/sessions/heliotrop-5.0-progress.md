@@ -1,22 +1,22 @@
-# Heliotrop 5.0.0 work in progress
+# Heliotrop 5.1.0 desktop verification
 
-5.0.0 released 2026-12-18 (CHANGELOG date and committed ZIPs); what remains are the desktop checks below; read this note, orchestrator.md, heliotrop-5.0-brief.md and
-`.claude/heliotrop/contract.md`. Owner installs and trusts manually. Use lighter agents with low/medium effort.
+Resume phrase `continue desktop checks`.
 
-Done: shared engine in the Claude plugin tree with a Codex adapter, dual build, synthetic tests, docs, reviews.
-Codex roles run as custom agents `heliotrop-<role>-light|standard|strong` with tier model and effort (luna/low,
-sol/medium, astra/high); contract model names translate to tiers. Synced to `~/.codex/agents/` at Codex session start. The engine area stays `.claude/heliotrop/` (owner
-decision 2026-12-18); projects keep only `CLAUDE.md`, and `~/.codex/config.toml` has
-`project_doc_fallback_filenames = ["CLAUDE.md"]`. Projects are on `.claude/heliotrop/` again and their `AGENTS.md`
-copies are deleted.
+A fresh native Codex agent found the queue, the handover and the tier mappings in a dry run. The owner installs
+the plugin and approves its hooks manually. Read [the desktop setup](../../README.md#codex-in-the-chatgpt-desktop-app-on-windows)
+and [the remaining queue](../roadmap.md#heliotrop-5051) before running the live checks.
 
-Open, needs the desktop apps (owner tests ChatGPT for about a month):
-- Codex install, hook trust, refresh and uninstall; Codex sees the project rules from `CLAUDE.md`; `/model` shows the
-  three tier models; a spawned `heliotrop-<role>-<tier>` runs on its model; an unknown `agent_type` errors or falls back;
-  agents synced at session start appear in the same session or only the next; whether Codex honours
-  `additionalContextLimit` (8000) and its unit.
-- Codex picks the `-strong` variant where the contract says opus (e.g. KamReimagined), and a `gpt-6.3-astra` subagent
-  gets the `opus` budget.
-- Claude → Codex → Claude resume in a disposable project.
-- After installing 5.0: `/heliotrop:helio-init` review in each project, starting with KamReimagined.
-- Small gap: helio-init has no Codex-specific researcher instruction before a contract exists.
+- Install, refresh and uninstall in ChatGPT on Windows. In a disposable project, verify that Codex reads
+  `CLAUDE.md` through `project_doc_fallback_filenames = ["CLAUDE.md"]` in `~/.codex/config.toml`, and that both
+  hosts use the contract and state in `.claude/heliotrop/`. An `AGENTS.md` in a project takes precedence over that
+  fallback. After installation, run `/heliotrop:helio-init` in review mode for each project, starting with KamReimagined.
+- Run `helio-start` with and without `SessionStart`. When the hook runs, check when newly synced custom agents
+  become selectable and whether the host honors `additionalContextLimit` at 8000, including its unit.
+  Without the event, confirm startup through the read-only reader and expect no main-context reminders.
+- In the desktop app, check model availability with `/model` and the model and effort of spawned roles.
+  Try an available `agent_type`, an unknown type, and explicit delegation when the field is absent. Check the
+  contract's Opus choice maps to strong Sol 6.2 with high effort, distinct from standard Sol 6.2 with medium
+  effort, and that attributable measurements apply the corresponding alias budget. Check light Luna with low effort.
+- In a disposable project, resume Claude Code → Codex → Claude Code. Verify two parallel agents, report
+  identification and correction, context notices when attributable, and archiving when transcript paths arrive.
+  Check the Codex `helio-init` researcher brief before a contract exists.

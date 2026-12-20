@@ -86,6 +86,9 @@ function session(input, project, update) {
         data = { root, roles: resume ? data.roles : {}, threads: {} };
       }
     }
+    if (input.hook_event_name === 'PostToolUse' && input.tool_name === 'spawn_agent') {
+      data = rememberRole(data, input);
+    }
     if (!data) return;
     const result = update(data);
     fs.writeFileSync(file + '.new', JSON.stringify(data), { mode: 0o600 });
@@ -97,19 +100,36 @@ function session(input, project, update) {
   }
 }
 
-// Only a marked spawn with a structured result establishes a Heliotrop agent.
-// SubagentStart alone tells us the host profile, not the role in the brief.
+function spawnAlias(role, input) {
+  const table = tiers(path.resolve(__dirname, '..'));
+  if (!table) return '';
+  const matches = Object.entries(table.tiers).filter(([, entry]) => {
+    if (input.model != null || input.reasoning_effort != null) {
+      return input.model === entry.model && input.reasoning_effort === entry.effort &&
+        (input.agent_type == null || input.agent_type === 'heliotrop-' + role + '-' + entry.tier);
+    }
+    return input.agent_type === 'heliotrop-' + role + '-' + entry.tier;
+  });
+  return matches.length === 1 ? matches[0][0] : '';
+}
+
+// A marked, successful spawn can establish the agent even if the host omitted SessionStart.
 function rememberRole(data, input) {
   const message = input.tool_input?.message;
   let response = input.tool_response;
   if (typeof response === 'string') {
-    try { response = JSON.parse(response); } catch { return; }
+    try { response = JSON.parse(response); } catch { return data; }
   }
-  if (!present(response?.agent_id) || response.error || response.success === false) return;
+  if (!present(response?.agent_id) || response.error || response.success === false) return data;
   const key = hash(response.agent_id);
   const marker = typeof message === 'string' && /^HELIOTROP_ROLE=([a-z-]+)\r?(?:\n|$)/.exec(message);
-  if (marker && c.ENGINE_AGENTS.includes(marker[1])) data.roles[key] = marker[1];
-  else delete data.roles[key];
+  if (marker && c.ENGINE_AGENTS.includes(marker[1])) {
+    data ||= { root: null, roles: {}, threads: {} };
+    data.roles[key] = { role: marker[1], alias: spawnAlias(marker[1], input.tool_input) };
+  } else if (data) {
+    delete data.roles[key];
+  }
+  return data;
 }
 
 function knownAgent(data, input) {
@@ -156,14 +176,16 @@ function record(data, input) {
 }
 
 function notice(data, input, contract) {
-  if (input.tool_name === 'spawn_agent') rememberRole(data, input);
   const id = identity(data, input);
   const thread = data.threads[id];
   const latest = thread?.latest;
   if (!latest || latest.turn !== input.turn_id || (id !== 'root' && !data.roles[id])) return;
   if (thread.file && transcript(input) && thread.file !== transcript(input)) return;
-  // Contract budgets are keyed by Claude alias: translate a Codex model id through the tier table.
-  const alias = aliasOf(tiers(path.resolve(__dirname, '..')), latest.model);
+  // Two tiers can share a model. Only explicit spawn metadata distinguishes them.
+  const table = tiers(path.resolve(__dirname, '..'));
+  const selected = data.roles[id]?.alias;
+  const alias = selected && present(latest.model) && table?.tiers[selected]?.model === latest.model
+    ? selected : aliasOf(table, latest.model);
   const result = c.contextNotice(contract, latest.tokens, id !== 'root', alias ? latest.model + ' ' + alias : latest.model, thread.level);
   if (result) thread.level = result.level;
   return result;

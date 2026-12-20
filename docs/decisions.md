@@ -5,6 +5,16 @@ adds the lasting decisions of a session. A changed decision gets a new entry
 that names the one it replaces; the old entry gets `Superseded by: <date> <title>`. Entries before 2026-10-30 were
 reconstructed from commit messages; their source is the commit. -->
 
+## 2026-12-20: Codex startup and delegation follow host capabilities
+
+- Decision: when the host omits `SessionStart` context, `helio-start` renders it through the read-only packaged
+  `hooks/codex-startup.js`. When the spawn tool lacks `agent_type` or the tier variant is unavailable, the
+  orchestrator passes explicit model and effort with a role-marked brief and preload paths. Sonnet and Opus
+  share `gpt-6.2-sol` at different effort levels, as defined in the [tier table](../adapters/codex/agent-models.json).
+- Reason: some desktop tool surfaces omit startup context or custom-agent selection. A shared model ID requires
+  spawn metadata to distinguish tier-specific budgets.
+- Supersedes in part 2026-12-18 Codex model tiers translate contract model names (model selection and budget attribution).
+
 ## 2026-12-18: Codex model tiers translate contract model names
 
 - Decision: the Claude aliases are tiers: haiku = light, sonnet = standard, opus = strong. The Codex build generates
@@ -19,6 +29,7 @@ reconstructed from commit messages; their source is the commit. -->
 - Source: user decision for 5.0.0.
 - Supersedes in part 2026-12-18 Codex roles as custom agents with their own model (the unsuffixed agents and the
   Claude-only `agent-model:`).
+- Superseded in part by: 2026-12-20 Codex startup and delegation follow host capabilities (model selection and budget attribution).
 
 ## 2026-12-18: Engine area stays in .claude/heliotrop, CLAUDE.md as the only instruction file
 

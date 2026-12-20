@@ -3,6 +3,13 @@
 <!-- Changes visible to users of the engine, newest version first. Versions before 1.0.0 (the `stack` plugin, 0.1.0 to
 0.8.0) are described in the git log. -->
 
+## 5.1.0 — 2026-12-20
+
+- When Codex omits `SessionStart` context, `helio-start` loads it through the packaged read-only startup helper.
+- Codex hosts without `agent_type` can delegate with an explicit tier and a self-contained role brief.
+  The Opus and Sonnet tiers both use `gpt-6.2-sol`, with high and medium effort respectively.
+- End-to-end verification in the Windows desktop app is pending.
+
 ## 5.0.0 — 2026-12-18
 
 Upgrade: no setup run needed; a project with an `on-edit:` line needs local approval (`hooks/on-edit.js trust`)

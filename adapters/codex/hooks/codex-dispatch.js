@@ -4,6 +4,7 @@ const c = require('./common');
 const { runOnEdit } = require('./on-edit');
 const state = require('./codex-session');
 const agents = require('./codex-agents');
+const { startup: renderStartup } = require('./codex-startup');
 
 function output(event, context, user) {
   const result = {};
@@ -12,47 +13,25 @@ function output(event, context, user) {
   if (context || user) return result;
 }
 
-function startup(input, project, contract) {
-  const root = path.resolve(__dirname, '..');
-  const start = c.startup(input.cwd, root, '$helio-init');
+function startup(input) {
+  const start = renderStartup(input.cwd);
   if (!start) return;
-  if (project) {
+  if (start.project) {
     try {
-      state.session(input, project, () => {});
+      state.session(input, start.project, () => {});
     } catch {
       start.user += '\nHeliotrop could not initialize context and report tracking.';
     }
-    // Put the routing note first: the host may cut the end of an over-long startup context.
-    const table = agents.tiers(root);
-    let note = 'Codex: spawn each engine role (' + c.ENGINE_AGENTS.join(', ') + ') as agent_type heliotrop-<role>-<tier> ' +
-      'with a self-contained brief, WITHOUT forking the conversation history (a full fork rejects agent_type ' +
-      'and uses the parent model). Never pass a model parameter. Start the brief with HELIOTROP_ROLE=<role> on its own line ' +
-      'and tell it to read ' + path.join(root, 'roles', '<role>.md') + ' and ' +
-      path.join(root, 'skills', 'helio-protocol', 'SKILL.md') + '. ' +
-      'Check the report yourself if automatic validation is unavailable. At most one correction in total, ' +
-      'including any hook correction. Context notices need measured, attributable input; never estimate from ' +
-      'cumulative usage.\n';
+    const root = path.resolve(__dirname, '..');
+    const notes = [];
     try {
       const sync = agents.sync(root, state.home);
-      if (sync.changed) note += 'Role models were just installed; if heliotrop-* agent types are not listed, ' +
-        'spawn without agent_type this session.\n';
-      if (sync.unmanaged.length) note += 'Left unmanaged (no Heliotrop marker): ' + sync.unmanaged.join(', ') + '.\n';
+      if (sync.changed) notes.push('Role models were just installed. Use the model and reasoning_effort route if their agent types are unavailable.');
+      if (sync.unmanaged.length) notes.push('Left unmanaged (no Heliotrop marker): ' + sync.unmanaged.join(', ') + '.');
     } catch {
-      note += 'Role models could not be installed; spawn without agent_type this session.\n';
+      notes.push('Role models could not be installed. Use the model and reasoning_effort route.');
     }
-    note += 'Contract model names map to variants: haiku->-light, sonnet->-standard, opus->-strong (also model ids ' +
-      'containing them). Where the contract or the orchestrator rules say to pass a model (even "Pass a model for an ' +
-      'explicit choice"), choose the variant instead; agent-model overrides are supported here. Without a contract ' +
-      'choice use the role\'s default tier';
-    if (table) {
-      const defaults = c.ENGINE_AGENTS.map(role => {
-        const alias = agents.aliasOf(table, c.readAgentModel(contract, role)) || table.roles[role];
-        return table.tiers[alias] ? role + ' ' + table.tiers[alias].tier : '';
-      }).filter(Boolean);
-      if (defaults.length) note += ': ' + defaults.join(', ');
-    }
-    note += '.\n';
-    start.context = note + '\n' + start.context;
+    if (notes.length) start.context = notes.join('\n') + '\n\n' + start.context;
   }
   return output(input.hook_event_name, start.context, start.user);
 }
@@ -99,9 +78,9 @@ function postTool(input, project, contract) {
 
 function dispatch(input) {
   if (typeof input.cwd !== 'string' || !path.isAbsolute(input.cwd)) return;
+  if (input.hook_event_name === 'SessionStart') return startup(input);
   const project = c.findProjectDir(input.cwd);
   const contract = project && c.readContract(project);
-  if (input.hook_event_name === 'SessionStart') return startup(input, project, contract);
   if (!project) return;
 
   switch (input.hook_event_name) {

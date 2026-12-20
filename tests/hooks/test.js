@@ -50,9 +50,9 @@ const env = Object.assign({}, process.env, {
 delete env.CLAUDE_PROJECT_DIR;
 delete env.CLAUDE_PLUGIN_ROOT;
 
-function runScript(script, input, args = [], extraEnv) {
+function runScript(script, input, args = [], extraEnv, cwd) {
   const r = spawnSync(process.execPath, [script, ...args], {
-    input: JSON.stringify(input), env: Object.assign({}, env, extraEnv || {}), encoding: 'utf8', timeout: 15000,
+    input: JSON.stringify(input), env: Object.assign({}, env, extraEnv || {}), cwd, encoding: 'utf8', timeout: 15000,
   });
   return { code: r.status, out: r.stdout || '', err: r.stderr || r.error?.message || '' };
 }
@@ -354,9 +354,10 @@ function codexAgentTests() {
   const out = path.join(ROOT, 'stage-out');
   fs.mkdirSync(out);
   const staged = spawnSync('node', [path.join(REPO, 'scripts', 'stage.js'), path.join(out, 'stage')], { encoding: 'utf8' });
-  const pkg = path.join(out, 'stage', 'codex', 'plugins', 'heliotrop', 'agents');
+  const plugin = path.join(out, 'stage', 'codex', 'plugins', 'heliotrop');
+  const pkg = path.join(plugin, 'agents');
   const names = fs.existsSync(pkg) ? fs.readdirSync(pkg).sort() : [];
-  const tierTable = { light: ['gpt-6-luna', 'low'], standard: ['gpt-6.2-sol', 'medium'], strong: ['gpt-6.3-astra', 'high'] };
+  const tierTable = { light: ['gpt-6-luna', 'low'], standard: ['gpt-6.2-sol', 'medium'], strong: ['gpt-6.2-sol', 'high'] };
   const roleNames = ['doc-writer', 'implementer', 'researcher', 'reviewer', 'test-writer', 'verifier'];
   check('Codex staging yields 18 role TOMLs (3 tier variants per role), none unsuffixed',
     staged.status === 0 && names.length === 18 && names.every(n => /-(light|standard|strong)\.toml$/.test(n)), staged.stderr || names);
@@ -411,68 +412,93 @@ function codexAgentTests() {
   try { sync(path.dirname(pkg), 'relative-home'); } catch (e) { threw = e.message; }
   check('Codex agent sync rejects a relative home', /relative/.test(threw), threw);
 
-  // Startup through the hook: installs, and a blocked agents path is non-fatal.
-  const plugin = path.join(ROOT, 'Codex agent plugin');
-  fs.cpSync(path.join(REPO, 'adapters', 'codex', 'hooks'), path.join(plugin, 'hooks'), { recursive: true });
-  for (const name of ['common.js', 'on-edit.js']) fs.copyFileSync(path.join(HOOKS, name), path.join(plugin, 'hooks', name));
-  fs.cpSync(pkg, path.join(plugin, 'agents'), { recursive: true });
-  writeTiers(plugin);
-  for (const [source, target] of [['core', 'core'], ['agents', 'roles'], ['skills', 'skills']]) {
-    fs.cpSync(path.join(path.dirname(HOOKS), source), path.join(plugin, target), { recursive: true });
-  }
   const project = path.join(W, 'Codex agents project');
   writeContract(project, '# Project contract\nagent-model: default opus\n');
+  const fresh = path.join(ROOT, 'codex-fresh-home');
   const startup = (codexHome) => runScript(path.join(plugin, 'hooks', 'codex-dispatch.js'),
     { hook_event_name: 'SessionStart', source: 'startup', cwd: project, session_id: 'agents-s', transcript_path: path.join(W, 'agents-t.jsonl') },
     [], { CODEX_HOME: codexHome });
-  const fresh = path.join(ROOT, 'codex-fresh-home');
   let r = startup(fresh);
-  let text = ctx(cleanJson(r));
-  check('Codex startup installs role agents, notes the next session and names agent_type',
-    fs.existsSync(path.join(fresh, 'agents', 'heliotrop-reviewer-strong.toml')) && /just installed/.test(text) &&
-    /agent_type heliotrop-<role>-<tier>/.test(text) && /WITHOUT forking/.test(text) && !/Inherit the model/.test(text) &&
-    !/only in Claude Code/.test(text), r.err || text);
-  const limit = readJson(path.join(REPO, 'adapters', 'codex', 'hooks', 'hooks.json')).hooks.SessionStart[0].hooks[0].additionalContextLimit;
-  check('Codex startup context fits the SessionStart limit with the routing note early',
-    text.length <= limit - 1000 && text.indexOf('agent_type') < 500, 'len=' + text.length + ' limit=' + limit);
+  const text = ctx(cleanJson(r));
+  check('Codex SessionStart installs role agents and reports that they were just installed',
+    fs.existsSync(path.join(fresh, 'agents', 'heliotrop-reviewer-strong.toml')) && /just installed/.test(text), r.err || text);
+  const limit = readJson(path.join(plugin, 'hooks', 'hooks.json')).hooks.SessionStart[0].hooks[0].additionalContextLimit;
+  check('Codex hook context fits the SessionStart limit with delegation instructions early',
+    text.length <= limit - 1000 && text.indexOf('fork_turns') >= 0 && text.indexOf('fork_turns') < 500,
+    'len=' + text.length + ' limit=' + limit);
   r = startup(fresh);
-  check('Codex startup with agents already installed adds no install note', !/just installed/.test(ctx(cleanJson(r))), r.err);
+  check('Codex startup with agents already installed adds no install note', cleanJson(r) && !/just installed/.test(ctx(cleanJson(r))), r.err);
   const broken = path.join(ROOT, 'codex-broken-home');
   fs.mkdirSync(broken);
   fs.writeFileSync(path.join(broken, 'agents'), 'a file, not a directory');
   r = startup(broken);
-  text = ctx(cleanJson(r));
-  check('Codex agent install failure is non-fatal and reported in one line',
-    r.code === 0 && /could not be installed/.test(text) && /agent_type heliotrop-<role>-<tier>/.test(text), r.err || text);
+  check('Codex agent install failure is non-fatal and leaves explicit model routing available',
+    cleanJson(r) && /could not be installed/.test(ctx(cleanJson(r))) && /reasoning_effort/.test(ctx(cleanJson(r))), r.err || r.out);
 
-  // Tier translation in the start note, with a per-role default from the contract's agent-model line.
-  writeContract(project, '# Project contract\nagent-model: default sonnet, reviewer opus\ncontext-budget: opus 160k, sonnet 100k\n');
-  text = ctx(cleanJson(startup(fresh)));
-  const line = /Contract model names map to variants[^\n]*/.exec(text)?.[0] || '';
-  check('Codex start note translates contract model names and resolves per-role defaults',
-    /haiku->-light, sonnet->-standard, opus->-strong/.test(line) && /Never pass a model parameter/.test(text) &&
-    /reviewer strong/.test(line) && /implementer standard/.test(line) && /researcher standard/.test(line), line);
+  // Follow the installed skill's startup command with no hook event or installed agents.
+  const skillDir = path.join(plugin, 'skills', 'helio-start');
+  const skill = fs.readFileSync(path.join(skillDir, 'SKILL.md'), 'utf8');
+  const skillCommand = /\.\.\/\.\.\/hooks\/codex-startup\.js/.exec(skill)?.[0];
+  const noHookHome = path.join(ROOT, 'codex-no-hook-home');
+  const skillStartup = (cwd) => runScript(path.resolve(skillDir, skillCommand || '../../hooks/codex-startup.js'),
+    undefined, [], { CODEX_HOME: noHookHome }, cwd);
+  const subdir = path.join(project, 'sub');
+  fs.mkdirSync(subdir);
+  writeContract(project, '# Project contract\nagent-model: default sonnet, reviewer opus\n');
+  r = skillStartup(subdir);
+  check('Packaged Codex helio-start bootstraps the active project from a nested directory without SessionStart',
+    skillCommand && r.code === 0 && !r.err && !fs.existsSync(noHookHome) &&
+    r.out.includes(path.join(project, common.CONTRACT)) && r.out.includes(path.join(plugin, 'core', 'working.md')) &&
+    r.out.includes(path.join(plugin, 'roles', '<role>.md')) &&
+    r.out.includes(path.join(plugin, 'skills', 'helio-protocol', 'SKILL.md')) && !r.out.includes('{{'), r.err || r.out);
+  check('Packaged Codex startup gives an explicit model and effort when agent_type is unavailable',
+    /fork_turns[^\n]*none/.test(r.out) && /otherwise[^\n]+model[^\n]+reasoning_effort/i.test(r.out) &&
+    /sonnet[^\n]+gpt-6\.2-sol[^\n]+medium/i.test(r.out) && /opus[^\n]+gpt-6\.2-sol[^\n]+high/i.test(r.out) &&
+    /reviewer=strong/.test(r.out) && /implementer=standard/.test(r.out) && /researcher=standard/.test(r.out), r.err || r.out);
   writeContract(project, '# Project contract\n');
-  const line2 = /Contract model names map to variants[^\n]*/.exec(ctx(cleanJson(startup(fresh))))?.[0] || '';
-  check('Codex start note defaults to the role frontmatter tier without an agent-model line',
-    /researcher light/.test(line2) && /implementer standard/.test(line2) && /reviewer strong/.test(line2), line2);
+  r = skillStartup(project);
+  check('Packaged Codex startup defaults to the role frontmatter tiers without an agent-model line',
+    r.code === 0 && /researcher=light/.test(r.out) && /implementer=standard/.test(r.out) && /reviewer=strong/.test(r.out), r.err || r.out);
+  r = skillStartup(bareDir);
+  check('Packaged Codex startup directs an unconfigured project to $helio-init',
+    r.code === 0 && !r.err && /\$helio-init/.test(r.out) && !fs.existsSync(noHookHome), r.err || r.out);
 
-  // Budgets keyed by Claude alias apply to Codex model ids.
-  writeContract(project, '# Project contract\ncontext-budget: opus 160k, sonnet 120k, gpt-6-luna 70k\n');
-  const hook = (event, extra) => runScript(path.join(plugin, 'hooks', 'codex-dispatch.js'),
-    { hook_event_name: event, cwd: project, session_id: 'budget-s', transcript_path: path.join(W, 'budget-t.jsonl'), ...extra },
-    [], { CODEX_HOME: fresh });
-  const child = path.join(W, 'budget-child.jsonl');
-  fs.writeFileSync(child, 'child');
-  hook('SessionStart', { source: 'startup' });
-  for (const [id, modelId, tokens, budget] of [['k1', 'gpt-6.3-astra', 152000, '160k'], ['k2', 'gpt-6.2-sol', 110000, '120k'],
-    ['k3', 'gpt-6-luna', 67000, '70k']]) {
-    const agent = { agent_id: id, transcript_path: child };
-    hook('PostToolUse', { turn_id: 'sp-' + id, tool_name: 'spawn_agent', tool_input: { message: 'HELIOTROP_ROLE=reviewer\nGo' }, tool_response: { agent_id: id } });
-    hook('PostModelRequest', { turn_id: 't-' + id, status: 'completed', model: modelId, token_usage: { input_tokens: tokens }, ...agent });
-    r = hook('PostToolUse', { turn_id: 't-' + id, tool_name: 'read_file', ...agent });
-    check(`Codex budget for ${modelId} follows the contract's alias budget ${budget}`,
-      new RegExp('of the ~' + budget + ' slice budget').test(ctx(cleanJson(r))), r.out || r.err);
+  const claudePlugin = path.join(out, 'stage', 'claude');
+  const claudeSkill = fs.readFileSync(path.join(claudePlugin, 'skills', 'helio-start', 'SKILL.md'), 'utf8');
+  r = runScript(path.join(claudePlugin, 'hooks', 'session-start.js'),
+    { hook_event_name: 'SessionStart', source: 'startup', cwd: project, session_id: 'claude-start-s' },
+    [], { CLAUDE_PLUGIN_ROOT: claudePlugin });
+  check('Packaged Claude startup keeps its skill and SessionStart route',
+    /\/heliotrop:helio-init/.test(claudeSkill) && ctx(cleanJson(r)).includes(path.join(project, common.CONTRACT)) &&
+    ctx(cleanJson(r)).includes(path.join(claudePlugin, 'core', 'working.md')), r.err || r.out);
+
+  // Distinguish aliases with identical model ids from the actual spawn route without a startup event.
+  writeContract(project, '# Project contract\ncontext-budget: opus 160k, sonnet 120k, gpt-6-luna 70k, 90k\n');
+  const cases = [
+    ['explicit opus', { model: 'gpt-6.2-sol', reasoning_effort: 'high' }, 'gpt-6.2-sol', 152000, '160k'],
+    ['explicit sonnet', { model: 'gpt-6.2-sol', reasoning_effort: 'medium' }, 'gpt-6.2-sol', 110000, '120k'],
+    ['native opus', { agent_type: 'heliotrop-reviewer-strong' }, 'gpt-6.2-sol', 152000, '160k'],
+    ['native sonnet', { agent_type: 'heliotrop-reviewer-standard' }, 'gpt-6.2-sol', 110000, '120k'],
+    ['ambiguous id', {}, 'gpt-6.2-sol', 85000, '90k'],
+    ['model id override', {}, 'gpt-6-luna', 67000, '70k'],
+  ];
+  const rootTrace = path.join(W, 'budget-t.jsonl');
+  fs.writeFileSync(rootTrace, 'root');
+  for (const [label, routing, model, tokens, budget] of cases) {
+    const child = path.join(W, 'budget-' + label + '.jsonl');
+    fs.writeFileSync(child, 'child');
+    const hook = (event, extra) => runScript(path.join(plugin, 'hooks', 'codex-dispatch.js'),
+      { hook_event_name: event, cwd: project, session_id: 'budget-' + label, transcript_path: rootTrace, ...extra },
+      [], { CODEX_HOME: noHookHome });
+    const agent = { agent_id: label, transcript_path: child };
+    const spawn = hook('PostToolUse', {
+      turn_id: 'spawn', tool_name: 'spawn_agent', tool_input: { message: 'HELIOTROP_ROLE=reviewer\nGo', ...routing },
+      tool_response: { agent_id: label },
+    });
+    const measure = hook('PostModelRequest', { turn_id: 'measure', status: 'completed', model, token_usage: { input_tokens: tokens }, ...agent });
+    r = hook('PostToolUse', { turn_id: 'measure', tool_name: 'read_file', ...agent });
+    check('Codex budget routing without SessionStart for ' + label,
+      spawn.code === 0 && measure.code === 0 && ctx(cleanJson(r)).includes('of the ~' + budget + ' slice budget'), r.out || r.err);
   }
 }
 

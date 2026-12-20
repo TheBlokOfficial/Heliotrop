@@ -60,11 +60,15 @@ function tiers(pluginRoot) {
   }
 }
 
-// The Claude alias (haiku, sonnet, opus) a model name or id contains: contract names and Codex ids alike.
+// A model shared by multiple tiers needs an explicit alias or an effort to resolve it.
 function aliasOf(table, name) {
   const id = String(name || '').toLowerCase();
   if (!table || !id) return '';
-  return Object.keys(table.tiers).find(alias => id.includes(alias) || id.includes(table.tiers[alias].model.toLowerCase())) || '';
+  const aliases = Object.keys(table.tiers);
+  const alias = aliases.find(name => id.includes(name));
+  if (alias) return alias;
+  const matches = aliases.filter(name => id.includes(table.tiers[name].model.toLowerCase()));
+  return matches.length === 1 ? matches[0] : '';
 }
 
 module.exports = { sync, tiers, aliasOf };
