@@ -1,6 +1,6 @@
 ---
 name: helio-init
-description: Set the engine up in a project, migrate an earlier setup (3.x, 2.x, 1.x) or review the existing one. Surveys what exists, asks only what the survey cannot show and writes the workflow contract (.claude/heliotrop/contract.md); in an empty directory, talks through the start of the project. Use only when the user asks to set up, migrate or review the engine's setup; a missing contract alone is no reason to run it.
+description: Set the engine up in a project, migrate a 3.x setup or review the existing one. Surveys what exists, asks only what the survey cannot show and writes the workflow contract (.claude/heliotrop/contract.md); in an empty directory, talks through the start of the project. Use only when the user asks to set up, migrate or review the engine's setup; a missing contract alone is no reason to run it.
 ---
 
 # Set up and orient
@@ -14,9 +14,9 @@ contract; setup requires no edits to them. Write after the user approves the dra
 
 Brief the researcher on: what the project is; where its code and documents are, one line per document (path,
 purpose, format or template, how it grows and is pruned, size); existing conventions and agent configuration; the languages in use;
-duplicates, contradictions and stale information in the documents; earlier setups (see Migration) and every mention of
+duplicates, contradictions and stale information in the documents; a 3.x setup (see Migration) and every mention of
 the engine outside its current project area. For a software project also: build, test and lint commands, CI, and git (a
-repository, a remote, GitHub with `gh auth status` ok).
+repository, a remote, and whether its command-line tool is signed in).
 
 ## An empty or new project
 
@@ -42,10 +42,13 @@ and comments. `## Project` and `## Documents` point to the project's own documen
 (the placement test in the orchestrator `## Core rules`, Documents). Fill only what is not a default and
 cannot be seen in the repository; never write default values; `## Overrides` only for real deviations.
 
+When the project has its own way to start or end a session, `## Workflow` states it or names its document, and says
+whether it is the whole sequence or extra steps; otherwise the engine's default steps apply and nothing is written.
+
 Each document the engine will write to gets an entry with its rules in the form the template's `## Documents` comment
-gives: propose them from what the survey shows, else from the defaults of `heliotrop:helio-write-doc` (`## Lifecycle` and the
-comment at the top of each template);
-the project's own templates win. When the project has no state document or no place for handover notes, propose them
+gives: propose them from what the survey shows, else from the defaults of `heliotrop:helio-write-doc` (`## Lifecycle`
+and the comment at the top of each template). When the project has its own template for a document, name it in the
+entry: a declared template is binding. When the project has no state document or no place for handover notes, propose them
 from the defaults (`templates/state.md`, `templates/handover-note.md`) as the orchestrator `## Core rules` (Documents) say.
 Map any shared handover file explicitly in `## Documents` so both hosts find it. Use project-relative plain paths
 and declaring-file-relative Markdown links. Honor explicit bases and preserve legacy mappings in migration.
@@ -56,24 +59,19 @@ changes; never overwrite it without approval.
 
 ## Migration
 
-- 3.x (`.claude/contract.md`, a block between `<!-- engine:begin -->` and `<!-- engine:end -->` in CLAUDE.md): move
-  the contract to `.claude/heliotrop/contract.md`, its headings kept, and map the existing documents with proposed
-  rules. Report every mention of the engine outside `.claude/heliotrop/`. Remove the CLAUDE.md block only after the
-  user approves: what the project needs without the engine stays in CLAUDE.md as its own text; the conversation language goes to the contract;
-  the engine-boundary paragraph and the markers go. For each document born under 3.x (the roadmap, the handover notes),
-  ask whether it stays as the project's own, cleaned of the engine's name, or moves into `.claude/heliotrop/`.
-- 2.x project notes (`.claude/project.md`) or a 1.x contract (`.claude/project.md` with key lines such as
-  `context-budget:`, a `## Pipeline` or `## Definition of done` heading): project facts, conventions and always/never
-  rules go to the project's own files (such as CLAUDE.md) unless they already state them; the conversation language,
-  workflow, checks (including `on-edit:`), documents, user decisions and overrides (`context-budget:`,
-  `main-context:`, `agent-model:`) go to the contract. Drop 1.x sections the contract does not have, and default values.
+A 3.x setup has `.claude/contract.md` and a block between `<!-- engine:begin -->` and `<!-- engine:end -->` in
+CLAUDE.md. It keeps working; to migrate it, move the contract to `.claude/heliotrop/contract.md`, its headings kept, and
+map the existing documents with proposed rules. Report every mention of the engine outside `.claude/heliotrop/`. Remove
+the CLAUDE.md block only after the user approves: what the project needs without the engine stays in CLAUDE.md as its own
+text; the conversation language goes to the contract; the engine-boundary paragraph and the markers go. For each document
+born under 3.x (the roadmap, the handover notes), ask whether it stays as the project's own, cleaned of the engine's
+name, or moves into `.claude/heliotrop/`.
 
 ## Writing
 
 After the user approves the draft: the approved project changes and new documents first (a `heliotrop:doc-writer`
 slice per document), the contract last.
-Then propose removing any remaining replaced setup files
-(`.claude/contract.md`, `.claude/project.md`); delete them only after approval. Tell the owner any new or changed
+Then propose removing a replaced `.claude/contract.md` that remains; delete it only after approval. Tell the owner any new or changed
 `on-edit:` command requires local trust before it runs. The engine never grants that approval.
 
 ## Finish

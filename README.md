@@ -13,24 +13,27 @@ rules each document follows. Setup can reference existing project instructions w
 | Area | Behaviour | Rule |
 |---|---|---|
 | Roles | User: direction and decisions. Orchestrator: plans, delegates, decides, integrates. Subagents: one slice each, from a brief, with a short return. | `core/orchestrator.md` |
-| Returns | Required fields: Status, Result, Versions, Deviations, Questions, Check by hand, Details. Use `none` for empty fields and keep the return within 12 lines and 1200 characters. Put detail for the next agent in the document under Details. The hook requests one correction for a recognized engine agent. In Codex, the orchestrator checks the return when the hook cannot. | `skills/helio-protocol/` |
-| Main context | A notice point to wrap up and a hard point to run `helio-end`, then reminders. Codex notices depend on attributable measurements. | core rules |
-| Subagent budget | The orchestrator sizes a slice to fit before delegating. At a measured budget limit the subagent returns `Status: partial` with the remaining steps. | core rules |
+| Returns | Required fields: Status, Result, Versions, Deviations, Questions, Check by hand, Details. Use `none` for empty fields and aim for 12 lines and 1200 characters. A details document is written only when the brief names one or something needed does not fit; else `Details: none`. A report above 16 lines or 1800 characters, or with missing fields, is sent back once before delivery through `SubagentHandback`; the second attempt always passes. Without a hand-back the last text is checked when the agent stops. In Codex, the orchestrator checks the return when the hook cannot. | `skills/helio-protocol/` |
+| Main context | One point, 200k by default. With you present (a message or an answer to a question; a question that timed out does not count) the orchestrator says so once and works on. After 30 minutes or more without either it finishes the topic, closes through `helio-end` and starts no further queue item. Codex gets one notice covering both cases and depends on attributable measurements. | core rules |
+| Subagent backstop | Slices are cut by topic. At 200k by default an agent finishes if about 15 turns remain, else closes the coherent piece and returns `Status: partial`. The notice repeats every further 50k; a repeated one means close the piece and return partial. | core rules |
+| Subagent conduct | The brief and the project's rules win over engine conventions; the return format and backstop stay. Commit, push or branch switching only when the brief says so and in a directory of the agent's own. Long commands are awaited, not polled; a bug-fix return explains the cause. Code comments say only what the code cannot, without pointing to decisions or tasks. | `skills/helio-protocol/` |
 | User decisions | The contract `## User decisions` says which decisions are the user's; where it is silent, the orchestrator asks when a decision is risky or irreversible. Open questions go in one message, each with a recommendation. | core rules |
-| Tasks | Anything that needs reading, searching, running or editing is delegated; the orchestrator answers from its context, keeps the steering documents and does mechanical steps on results. | core rules |
-| Session start | Read the contract, working guidance, state and any handover. Use the user's topic or the queue, announce the plan and work. A bare start, continue or the handover's resume phrase can continue the queue. | `core/orchestrator.md` |
+| Tasks | Real reading, searching, running or editing is delegated. The orchestrator does a short lookup of known size itself (delegating when one leads to a second), never prints something of unknown size, keeps the steering documents and does mechanical steps on results. | core rules |
+| Session start and end | Start: read the contract, working guidance, state and any handover, take your topic or the queue, say the plan and work. A bare start, continue or the resume phrase continues the queue. A full start or end defined by the contract, or a document it points to, replaces the default; single added steps keep it. Always kept: agents collected, a state the next session can start from, no overwriting a handover the session did not work from, commits as the contract allows, a final report. | `core/orchestrator.md`, `skills/helio-end/` |
 | Working with the user | The user sets a goal and the orchestrator leads the team to the result, or the user thinks something through and the orchestrator is a thinking partner while the team fetches facts. | `core/working.md` |
-| Failures | Conflicting returns are checked at the source; a failed slice is retried once, narrower, then goes to the user; no check is weakened. | `core/working.md` |
-| Guidance | Returns, failures, briefs, slices, communication, session end: a sentence or two each. Read at session start, not injected. | `core/working.md` |
+| Failures | Conflicting returns are checked at the source; a failed slice is retried when something will be different (brief, facts, model), else it goes to the user; no check is weakened. | `core/working.md` |
+| Guidance | Returns, failures, briefs, communication, session end: a few sentences each. Read at session start, not injected. | `core/working.md` |
 | Contract | `.claude/heliotrop/contract.md` holds pointers, document rules and engine preferences in Project, Language, Workflow, Checks, Documents, User decisions, Overrides and Notes. Session start reads it from disk. Precedence follows the user, the contract and the engine in that order. | `skills/helio-init/contract-template.md` |
-| Documents | The contract records the purpose, template, lifecycle and size limit for each document the engine writes. For existing documents without rules, the engine proposes defaults and updates in place while awaiting a decision. If the project declines a state document, the engine uses `state.md` beside its engine files. | `core/orchestrator.md`, `skills/helio-write-doc/` |
+| Documents | The contract records the purpose, template, lifecycle and size limit for each document the engine writes. A declared template is binding. The six default templates carry default rules, ADRs have an index line (their default rules sit at the top of the directory's index), and an entry may add a `change` field. For existing documents without rules, the engine proposes defaults and updates in place while awaiting a decision. If the project declines a state document, the engine uses `state.md` beside its engine files. | `core/orchestrator.md`, `skills/helio-write-doc/` |
 | Guard | Hooks require a contract. A legacy 3.x contract still works and prompts for migration; 1.x and 2.x project notes only prompt for setup. | `hooks/common.js` |
 
-The numbers (subagent budget, main-context points, reminder step, warning share, state age, return limits) are set only in
-`hooks/common.js`. The rules the session receives show the values in effect for the project, including contract
-overrides. Budgets can be set per model (`context-budget: opus 150k, sonnet 100k`) when the hook has the model ID.
-In Claude Code, `agent-model: researcher sonnet, verifier sonnet, default opus` sets the model for calls without
-an explicit model. In Codex the Claude aliases select tiers. The [tier table](adapters/codex/agent-models.json)
+The engine's numbers are set only in `hooks/common.js`. The rules the session receives show the values in effect for
+the project, including contract overrides. The backstop can be set per model (`context-budget: opus 180k, sonnet 160k`)
+when the hook has the model ID; `main-context:` takes one value, or `<a> / <b>` where `b` counts.
+With `agent-model: default sonnet, reviewer opus`, session start states each engine agent's model and the orchestrator
+passes it in the call; in Claude Code a call lacking it is refused with the model to pass. Without an override nothing
+is listed or refused. A value the Agent tool cannot take is ignored, reported at session start and never causes a
+refusal. In Codex the Claude aliases select tiers; Haiku remains only as an alias for contracts that name it. The [tier table](adapters/codex/agent-models.json)
 maps Haiku (light) to `gpt-6-luna` with low effort, Sonnet (standard) to `gpt-6.2-sol` with medium effort,
 and Opus (strong) to `gpt-6.2-sol` with high effort. The start note gives each role's tier after applying
 `agent-model:` overrides. For models shared by multiple tiers, applying an alias budget such as
@@ -46,7 +49,7 @@ plugins/heliotrop/
   core/working.md                     working guidance, read at session start
   agents/                             researcher, implementer, test-writer, reviewer, doc-writer, verifier
   skills/                             see Skills; helio-write-doc/templates/ holds the default state and handover templates
-  hooks/                              SessionStart, PreToolUse (Agent), PostToolUse, SubagentStop and Stop hooks (Node.js); common.js holds the numbers
+  hooks/                              SessionStart, PreToolUse (Agent, SubagentHandback), PostToolUse, SubagentStop and Stop hooks (Node.js); common.js holds the numbers
 tests/hooks/test.js                   hook smoke test on synthetic input
 adapters/codex/                      Codex-specific hook configuration and handlers
 scripts/stage.js                     stages both exports from the shared source
@@ -58,7 +61,7 @@ docs/                                 design notes, decision register, roadmap, 
 
 | Skill | Use |
 |---|---|
-| `helio-init` | Survey the project and draft its contract for approval. Also reviews an existing setup and can migrate older projects. |
+| `helio-init` | Survey the project and draft its contract for approval. Also reviews an existing setup and migrates a 3.x one. |
 | `helio-start` | Start with the first queue item, a handover's resume phrase or an explicit topic. |
 | `helio-end` | Update the project's documents and queue, record decisions, run end steps and write or consume a handover. |
 | `helio-write-doc` | Internal guidance and templates for document writing and lifecycle. |
@@ -67,20 +70,23 @@ docs/                                 design notes, decision register, roadmap, 
 In Claude Code, use `/helio-init`, `/helio-start` and `/helio-end` or their `/heliotrop:helio-…` forms. In
 Codex, select the skill or use `$helio-init`, `$helio-start` and `$helio-end`. To switch hosts, run
 `helio-end` in the old chat and invoke `helio-start` in a new chat at the same project with the resume phrase.
-Before consuming a handover, the session rechecks the startup location and contents. If they changed or the note
-cannot be identified safely, it preserves the existing contents and saves any successor under `conflicts/` in the
-active engine area. Map a shared handover file explicitly in the contract or use the `## Handover` section of
-`state.md`.
+By default there is no handover note: one is written only when the next session, starting from the queue and the
+project's documents alone, would go wrong or repeat work. Lasting traps and decisions move to their documents first.
+A session replaces or removes only the handover note it worked from: `helio-end` rereads the handover just before
+changing it, leaves every other note and adds its own below it in the same place. Session start reads them all, and
+the resume phrase selects one. Map a shared handover file explicitly in the
+contract or use the `## Handover` section of `state.md`.
 
 ## Hooks
 
 | Hook | Does |
 |---|---|
 | SessionStart | Injects core rules, effective budgets and resolved paths. Reports invalid overrides, unreadable contracts and legacy setup. |
-| PreToolUse | Claude Code applies `agent-model:` to engine-agent calls with no explicit model. |
+| PreToolUse | Claude Code refuses an engine-agent call without a model when `agent-model:` sets one, naming it, and sends a malformed `SubagentHandback` report back once. |
+| SubagentStop | Checks the last text of an engine agent that made no hand-back. |
 | PostModelRequest / PostCompact | Codex records attributable input measurements and resets tracking on compaction. |
 | PostToolUse | Emits available context notices and runs trusted edit checks for Claude Code Edit/Write or successful Codex `apply_patch` additions, updates and move destinations. Shell-written edits are outside this coverage. |
-| Stop / SubagentStop | Archives available transcripts under the host's data directory. Claude Code uses `~/.claude/heliotrop-archive/`. Codex uses `heliotrop-archive/` under its home directory. |
+| Stop / SubagentStop | Archives available transcripts under the host's data directory. Claude Code uses `~/.claude/heliotrop-archive/`. Codex uses `heliotrop-archive/` under its home directory. In Claude Code, transcripts older than 30 days are permanently deleted from `~/.claude/heliotrop-archive/` and no longer archived. A daily run deletes at most the oldest two days' worth, with each transcript's `.meta.json`; age counts from the newest transcript of another session, and the first run after the upgrade deletes nothing. The Codex archive is not pruned. |
 
 Codex context notices require a current measurement with reliable thread attribution. Some hook payloads omit
 token counts, thread identity or transcript paths. In those cases the corresponding notice, automatic report
@@ -105,18 +111,18 @@ read the `ON_EDIT_FILE` environment variable in your check. Approving Codex plug
 
 | Agent | Claude default | Role |
 |---|---|---|
-| `heliotrop:researcher` | haiku | search and heavy reading; writes a note only where the brief names a path |
+| `heliotrop:researcher` | sonnet | search and heavy reading; writes a note at the path the brief names, else the protocol's default |
 | `heliotrop:implementer` | sonnet | one scoped change plus its checks; on request reproduces and diagnoses a defect without fixing it |
 | `heliotrop:test-writer` | sonnet | tests for a finished slice from its specification, or a failing reproduction test of a reported bug; reports defects |
 | `heliotrop:reviewer` | opus | review of diffs and designs, including security and data safety; writes a report only where the brief names a path |
 | `heliotrop:doc-writer` | sonnet | documents at the path the brief names, in the project's own form and language |
-| `heliotrop:verifier` | haiku | runs checks or a checklist, reports the outcome |
+| `heliotrop:verifier` | sonnet | runs checks or a checklist, reports the outcome |
 
 Codex uses the same roles as individual briefs for native subagents. When the spawn tool accepts `agent_type`
 and the selected `heliotrop-<role>-<tier>` variant is available, use it. Otherwise pass the tier's
 `model` and `reasoning_effort` explicitly. Start the self-contained brief with `HELIOTROP_ROLE=<role>`
 and include the absolute project, contract, role, protocol and applicable preload paths. Use `fork_turns: "none"`.
-Subagents leave commits to the orchestrator.
+Subagents commit only when the brief says so.
 
 ## Install
 
@@ -184,7 +190,7 @@ This export targets local sessions.
 Run `helio-init` for a new project or to request migration. Both hosts read `.claude/heliotrop/contract.md`,
 then the legacy `.claude/contract.md`. A 4.x project needs no migration. A 3.x project can keep working from its
 legacy contract while migration is pending; `helio-init` proposes how to handle the `CLAUDE.md` block and project
-documents. Projects with 1.x or 2.x notes at `.claude/project.md` need migration to
+documents. 1.x and 2.x notes at `.claude/project.md` are no longer migrated; such a project needs a contract to
 activate the workflow. Project paths in the contract are relative to the project root. Resolve relative Markdown
 links from the file that contains them.
 

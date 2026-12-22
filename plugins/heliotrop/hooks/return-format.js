@@ -1,73 +1,120 @@
-// SubagentStop: holds an engine agent's return to the fixed format of the helio-protocol skill (Return item): every
-// field present and the whole return within the line and character limits in common.js. When it is not, the agent
-// is sent back once to fix it; a second stop always passes (stop_hook_active), so an agent never loops. Only in
-// projects with a contract and only for the engine's own agents; elsewhere silent. Never fails the call: exit 0.
+// Holds an engine agent's return to the fixed format of the helio-protocol skill (Return item): every field present and
+// the whole return within the limits in common.js. Only in projects with a contract and only for the engine's own
+// agents; elsewhere silent. An agent is sent back at most once, so it never loops. Never fails the call: exit 0.
+// - PreToolUse (SubagentHandback, the tool that delivers a report in auto mode): denies a malformed report before it
+//   reaches the caller.
+// - SubagentStop: judges the final text of an agent that did not use that tool. With a delivered handback in the
+//   transcript the final text is not the report. With an undelivered one the agent is told to hand back again, because
+//   its final text may never reach the caller.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const c = require('./common');
 
-const TAIL_BYTES = 1024 * 1024;
+const HANDBACK = 'SubagentHandback';
 
 function isEngineAgent(type) {
   const m = String(type || '').match(/^(?:heliotrop:)?([a-z-]+)$/);
   return !!m && c.ENGINE_AGENTS.includes(m[1]);
 }
 
-function textOf(message) {
+function blocksOf(message) {
   const content = message && message.content;
-  if (typeof content === 'string') return content;
-  if (!Array.isArray(content)) return '';
-  return content.filter((b) => b && b.type === 'text').map((b) => b.text || '').join('\n');
+  if (typeof content === 'string') return [{ type: 'text', text: content }];
+  return Array.isArray(content) ? content.filter(Boolean) : [];
 }
 
-// The subagent's final text: given by Claude Code, else the last assistant text in its own transcript.
-function lastReturn(input) {
-  if (typeof input.last_assistant_message === 'string') return input.last_assistant_message;
+// Ids of the calls whose results in this record are failures. A refused handback may say so only in its text.
+function failedCalls(line) {
+  if (!line.includes('"tool_result"') || !/"is_error":true|success\\*":\s*false/.test(line)) return [];
+  let entry;
+  try { entry = JSON.parse(line); } catch (e) { return []; }
+  return blocksOf(entry && entry.message)
+    .filter((b) => b.type === 'tool_result' &&
+      (b.is_error === true || /success\\*":\s*false/.test(JSON.stringify(b.content || ''))))
+    .map((b) => b.tool_use_id);
+}
+
+// The agent's own transcript: { handback, text }. `handback` is '' without a call of the handback tool, else 'delivered'
+// or 'undelivered' for the last one; `text` is the last text, null when not read or absent.
+function readTranscript(input) {
+  const out = { handback: '', text: null };
   let file = input.agent_transcript_path;
   if (!file && input.transcript_path && input.agent_id) {
     const id = input.session_id || path.basename(input.transcript_path, '.jsonl');
     file = path.join(path.dirname(input.transcript_path), id, 'subagents', `agent-${input.agent_id}.jsonl`);
   }
-  if (!file || !fs.existsSync(file)) return null;
-  const fd = fs.openSync(file, 'r');
-  let text;
-  try {
-    const size = fs.fstatSync(fd).size;
-    const len = Math.min(size, TAIL_BYTES);
-    const buf = Buffer.alloc(len);
-    fs.readSync(fd, buf, 0, len, size - len);
-    text = buf.toString('utf8');
-  } finally {
-    fs.closeSync(fd);
-  }
-  const lines = text.split('\n');
+  if (!file || !fs.existsSync(file)) return out;
+  const failed = new Set();
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
+    for (const id of failedCalls(lines[i])) failed.add(id);
     if (!lines[i].includes('"assistant"')) continue;
+    if (out.text !== null && !lines[i].includes(HANDBACK)) continue;
     let entry;
     try { entry = JSON.parse(lines[i]); } catch (e) { continue; }
     if (!entry || entry.type !== 'assistant') continue;
-    const t = textOf(entry.message);
-    if (t.trim()) return t;
+    const blocks = blocksOf(entry.message);
+    const call = blocks.find((b) => b.type === 'tool_use' && b.name === HANDBACK);
+    if (call) return { handback: failed.has(call.id) ? 'undelivered' : 'delivered', text: null };
+    const text = blocks.filter((b) => b.type === 'text').map((b) => b.text || '').join('\n');
+    if (out.text === null && text.trim()) out.text = text;
   }
-  return null;
+  return out;
+}
+
+// Records that this kind of correction was used for an agent. False when it was already used or cannot be recorded:
+// without the record every further attempt would be stopped too.
+function useCorrection(kind, agentId) {
+  if (!agentId || /[\\/]/.test(agentId)) return false;
+  try {
+    fs.mkdirSync(c.STATE_DIR, { recursive: true });
+    fs.writeFileSync(path.join(c.STATE_DIR, `${kind}-${agentId}.json`), '{"corrected":true}', { flag: 'wx' });
+    return true;
+  } catch (e) { return false; }
+}
+
+function beforeHandback(input) {
+  const message = input.tool_input && input.tool_input.message;
+  if (input.tool_name !== HANDBACK || typeof message !== 'string') return null;
+  const reason = c.returnReason(message);
+  if (!reason || !useCorrection('return', input.agent_id)) return null;
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: `${reason} This report was not delivered: call ${HANDBACK} again.`,
+    },
+  };
+}
+
+function atStop(input) {
+  if (input.stop_hook_active) return null;
+  const { handback, text } = readTranscript(input);
+  if (handback === 'delivered') return null;
+  if (handback === 'undelivered') {
+    // The host may run this hook during the repeated handback, before that call is in the transcript, so its own record
+    // limits this to one block.
+    if (!useCorrection('undelivered', input.agent_id)) return null;
+    return { decision: 'block', reason: `Your report was not delivered: call ${HANDBACK} again with the corrected report.` };
+  }
+  const last = typeof input.last_assistant_message === 'string' ? input.last_assistant_message : text;
+  const reason = !last || !last.trim() ? '' : c.returnReason(last);
+  return reason ? { decision: 'block', reason } : null;
 }
 
 function run(input) {
-  if (input.stop_hook_active) return;
   if (!isEngineAgent(input.agent_type)) return;
   if (!c.findProjectDir(c.startDir(input))) return;
-  const text = lastReturn(input);
-  if (text === null) return;
-  const reason = c.returnReason(text);
-  if (reason) process.stdout.write(JSON.stringify({ decision: 'block', reason }));
+  const out = input.hook_event_name === 'PreToolUse' ? beforeHandback(input) : atStop(input);
+  if (out) process.stdout.write(JSON.stringify(out));
 }
 
 let raw = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => { raw += d; });
 process.stdin.on('end', () => {
-  try { run(JSON.parse(raw.replace(/^﻿/, '') || '{}')); } catch (e) { /* never fail the call */ }
+  try { run(JSON.parse(raw.replace(/^\uFEFF/, '') || '{}')); } catch (e) { /* never fail the call */ }
   process.exit(0);
 });
 process.stdin.on('error', () => process.exit(0));

@@ -1,6 +1,6 @@
 ---
 name: test-writer
-description: Writes the tests for a finished implementation slice from its specification (decision record, design note, research numbers, brief requirements) and public interface, in a fresh context, and runs them. Also writes a failing reproduction test of a reported bug from the bug report. Reports failures that point to defects instead of bending the tests to the code. Use when an implementation returns or a bug is reported; it can run alongside the review.
+description: Writes the tests for a finished implementation slice from its specification (decision record, design note, brief requirements) and public interface, in a fresh context, and runs them. Also writes a failing reproduction test of a reported bug from the bug report. Reports failures that point to defects instead of bending the tests to the code. Use when an implementation returns or a bug is reported; it can run alongside the review.
 tools: Read, Edit, Write, Grep, Glob, Bash, PowerShell
 model: sonnet
 skills:

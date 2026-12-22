@@ -12,7 +12,8 @@ const HOOKS = path.resolve(__dirname, '..', '..', 'plugins', 'heliotrop', 'hooks
 const REPO = path.resolve(__dirname, '..', '..');
 const common = require(path.join(HOOKS, 'common.js'));
 const {
-  DEFAULT_BUDGET, DEFAULT_MAIN_NOTICE, DEFAULT_MAIN_HARD, MAIN_REMIND_STEP, WARN_AT, REMIND_EVERY, formatK: K,
+  DEFAULT_BUDGET, DEFAULT_MAIN, BUDGET_REPEAT_STEP, USER_SILENT_MS, RETURN_MAX_LINES, RETURN_MAX_CHARS,
+  RETURN_REJECT_LINES, RETURN_REJECT_CHARS, formatK: K,
 } = common;
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'heliotrop-hooks-test-'));
@@ -80,6 +81,11 @@ function readJson(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } ca
 const silent = (r) => r.out === '' && r.err === '' && r.code === 0;
 const cleanJson = (r) => r.code === 0 && !r.err ? parse(r.out) : null;
 
+// A second or later subagent notice: close and return partial, without the first one's "finish it" choice.
+const isClosingNotice = (text, tokens, budget) => text.startsWith(`Context budget: ~${K(tokens)} tokens, past the ~${K(budget)}`) &&
+  /\bclose\b/i.test(text) && text.includes('`Status: partial`') && text.includes('helio-protocol, Budget') &&
+  !/about 15 turns, finish it/.test(text);
+
 // The build's agent-tiers.json, for tests that assemble a plugin directory by hand.
 function writeTiers(plugin) {
   const tiers = readJson(path.join(REPO, 'adapters', 'codex', 'agent-models.json'));
@@ -131,7 +137,7 @@ function codexTests() {
   let r = start('startup', { cwd: bareDir });
   check('Codex startup without contract is silent and creates no state', silent(r) && !fs.existsSync(env.CODEX_HOME), r.err);
   r = start('startup', { cwd: legacyDir });
-  check('Codex legacy project notes use the Codex init name', /migrated with \$helio-init/.test(ctx(cleanJson(r))), r.out);
+  check('Codex legacy project notes use the Codex init name', /until \$helio-init creates a contract/.test(ctx(cleanJson(r))), r.out);
   const fallback = path.join(W, 'Codex fallback');
   writeContract(fallback, CONTRACT_TEXT, common.CONTRACT_3X);
   r = start('resume', { cwd: fallback });
@@ -153,6 +159,8 @@ function codexTests() {
       !('permissionDecision' in j.hookSpecificOutput) &&
       !('updatedInput' in j.hookSpecificOutput), j?.systemMessage || r.err);
   }
+  // Notices start at the main point (the pair's second value, 40k) and the backstop (50k). The main one is said once
+  // per context; the child one repeats every further step.
   r = post('early');
   check('Codex tool without a model measurement is silent', silent(r), r.out || r.err);
   r = model('main', 35000);
@@ -160,11 +168,7 @@ function codexTests() {
   r = post('different-turn');
   check('Codex ignores a measurement from a different turn', silent(r), r.out || r.err);
   r = post('main');
-  check('Codex shares main threshold logic using input alone', /notice point/.test(ctx(cleanJson(r))) &&
-    /~35k tokens/.test(ctx(cleanJson(r))), r.out || r.err);
-  model('main', 35000);
-  r = post('main');
-  check('Codex repeated request and tool do not replay a notice', silent(r), r.out || r.err);
+  check('Codex is silent below the main point (the second value of a pair)', silent(r), r.out || r.err);
   model('retry', 85000);
   let invalidation = model('retry', undefined);
   r = post('retry');
@@ -177,6 +181,18 @@ function codexTests() {
   model('retry', 22000);
   r = post('retry');
   check('Codex latest delivered request replaces the older sample without summing usage', silent(r), r.out || r.err);
+  model('main', 45000);
+  r = post('main');
+  const mainText = ctx(cleanJson(r));
+  check('Codex main notice has the time-unknown text, from input tokens alone',
+    mainText.startsWith('Main context: ~45k tokens, past the ~40k point. If the user wrote within the last 30 minutes'),
+    r.out || r.err);
+  model('main', 45000);
+  r = post('main');
+  check('Codex repeated request and tool do not replay a notice', silent(r), r.out || r.err);
+  model('later', 500000);
+  r = post('later');
+  check('Codex says the main point once per context, however far it grows', silent(r), r.out || r.err);
 
   const a = { agent_id: 'a', transcript_path: childA };
   const b = { agent_id: 'b', transcript_path: childB };
@@ -192,35 +208,46 @@ function codexTests() {
     r = spawn(id, brief, encoded);
     check(`Codex native spawn ${id} does not alter tool input or permissions`, silent(r), r.out || r.err);
   }
-  model('parallel', 45000, a);
-  model('parallel', 51000, b);
+  event('PostCompact');
+  model('parallel', 55000, a);
+  model('parallel', 61000, b);
   model('parallel', 45000);
   r = post('parallel', { transcript_path: childA });
-  check('Codex attributes agent A by its distinct measured transcript', /~45k tokens of the ~50k/.test(ctx(cleanJson(r))), r.out || r.err);
+  check('Codex attributes agent A by its distinct measured transcript',
+    /~55k tokens, past the ~50k backstop/.test(ctx(cleanJson(r))), r.out || r.err);
   r = post('parallel', b);
   check('Codex independently attributes agent B by id in the same session and turn',
-    /~51k tokens, past the ~50k/.test(ctx(cleanJson(r))), r.out || r.err);
+    /~61k tokens, past the ~50k backstop/.test(ctx(cleanJson(r))), r.out || r.err);
   r = post('parallel');
   check('Codex independently attributes the parent in the same session and turn', /Main context: ~45k/.test(ctx(cleanJson(r))), r.out || r.err);
   r = post('parallel', a);
   check('Codex agent A notice does not repeat after explicit id attribution', silent(r), r.out || r.err);
+  model('further', 101000, a);
+  r = post('further', a);
+  check('Codex child notice repeats one step past the backstop', isClosingNotice(ctx(cleanJson(r)), 101000, 50000), r.out || r.err);
+  model('further', 140000, a);
+  r = post('further', a);
+  check('Codex child notice does not repeat within a step', silent(r), r.out || r.err);
 
-  model('child-compact', 55000, a);
-  model('child-compact', 61000, b);
+  event('PostCompact');
+  model('child-compact', 155000, a);
+  model('child-compact', 101000, b);
   model('child-compact', 100000);
   r = event('PostCompact', a);
   check('Codex child PostCompact is silent', silent(r), r.out || r.err);
   r = post('child-compact', a);
   check('Codex child PostCompact discards that child measurement', silent(r), r.out || r.err);
   r = post('child-compact', b);
-  check('Codex child PostCompact preserves the other child measurement', /~61k tokens/.test(ctx(cleanJson(r))), r.out || r.err);
+  check('Codex child PostCompact preserves the other child measurement', /~101k tokens/.test(ctx(cleanJson(r))), r.out || r.err);
   r = post('child-compact');
   check('Codex child PostCompact preserves the parent measurement', /Main context: ~100k/.test(ctx(cleanJson(r))), r.out || r.err);
-  model('child-compact', 45000, a);
+  model('child-compact', 55000, a);
   r = post('child-compact', a);
-  check('Codex child PostCompact resets that child notice level and retains its role', /~45k tokens/.test(ctx(cleanJson(r))), r.out || r.err);
+  check('Codex child PostCompact resets that child notice level and retains its role', /~55k tokens/.test(ctx(cleanJson(r))) && /about 15 turns, finish it/.test(ctx(cleanJson(r))),
+    r.out || r.err);
 
   const unrelated = { agent_id: 'unrelated', transcript_path: trace };
+  event('PostCompact');
   model('shared', 500000);
   model('shared', 120000, unrelated);
   r = post('shared');
@@ -234,15 +261,20 @@ function codexTests() {
   check('Codex PostCompact is silent', silent(r), r.out || r.err);
   r = post('shared');
   check('Codex PostCompact discards measurements', silent(r), r.out || r.err);
-  model('compacted', 35000);
+  model('compacted', 45000);
   r = post('compacted');
-  check('Codex PostCompact resets main notice levels', /notice point/.test(ctx(cleanJson(r))), r.out || r.err);
-  model('compacted', 45000, a);
+  check('Codex says the main point after a compaction', /Main context: ~45k/.test(ctx(cleanJson(r))), r.out || r.err);
+  event('PostCompact');
+  model('compacted-again', 45000);
+  r = post('compacted-again');
+  check('Codex PostCompact resets main notice levels', /Main context: ~45k/.test(ctx(cleanJson(r))), r.out || r.err);
+  model('compacted', 55000, a);
   r = post('compacted', a);
   check('Codex parent PostCompact preserves the child notice level', silent(r), r.out || r.err);
-  model('compacted', 51000, a);
+  model('compacted', 101000, a);
   r = post('compacted', a);
-  check('Codex parent PostCompact retains child role attribution', /~51k tokens, past the ~50k/.test(ctx(cleanJson(r))), r.out || r.err);
+  check('Codex parent PostCompact retains child role attribution',
+    /~101k tokens, past the ~50k backstop/.test(ctx(cleanJson(r))), r.out || r.err);
   r = start('compact');
   check('Codex compact SessionStart reinjects rules', ctx(cleanJson(r)).includes(path.join(project, common.CONTRACT)), r.err || r.out.length);
 
@@ -272,11 +304,16 @@ function codexTests() {
     check('Codex report validation recovers after a stale session lock', false, 'no persisted roles to exercise');
   }
   for (const [label, body, problem] of [
-    ['lines', good + '\n' + Array(common.RETURN_MAX_LINES).fill('extra').join('\n'), /lines \(max/],
-    ['characters', good.replace('Status: none', 'Status: ' + 'x'.repeat(common.RETURN_MAX_CHARS)), /characters \(max/],
+    ['lines', good + '\n' + Array(RETURN_REJECT_LINES).fill('extra').join('\n'), /lines \(target/],
+    ['characters', good.replace('Status: none', 'Status: ' + 'x'.repeat(RETURN_REJECT_CHARS)), /characters \(target/],
   ]) {
     r = substop({ last_assistant_message: body });
     check(`Codex corrects too many report ${label}`, cleanJson(r)?.decision === 'block' && problem.test(cleanJson(r)?.reason), r.out || r.err);
+  }
+  for (const [label, body] of [['empty', ''], ['blank', ' \n ']]) {
+    r = substop({ last_assistant_message: body });
+    check(`Codex blocks an ${label} report`, cleanJson(r)?.decision === 'block' && /missing fields/.test(cleanJson(r)?.reason),
+      r.out || r.err);
   }
   for (const [label, overrides] of [
     ['good report', { last_assistant_message: good }],
@@ -373,7 +410,8 @@ function codexAgentTests() {
   check('Codex role TOMLs carry the tier name, model, effort and structure', valid, names);
   const tiersFile = readJson(path.join(out, 'stage', 'codex', 'plugins', 'heliotrop', 'agent-tiers.json'));
   check('Codex staging ships the tier table and role default aliases',
-    tiersFile?.tiers?.opus?.tier === 'strong' && tiersFile.roles.reviewer === 'opus' && tiersFile.roles.researcher === 'haiku', tiersFile);
+    tiersFile?.tiers?.opus?.tier === 'strong' && tiersFile.roles.reviewer === 'opus' && tiersFile.roles.researcher === 'sonnet' &&
+    tiersFile.roles.verifier === 'sonnet', tiersFile);
   const mapOne = { haiku: { tier: 'light', model: 'm', effort: 'low' } };
   let threw = '';
   try { agentToml({ id: 'x', description: 'd', body: 'b', claudeModel: 'mystery', version: '1' }, mapOne); }
@@ -458,7 +496,12 @@ function codexAgentTests() {
   writeContract(project, '# Project contract\n');
   r = skillStartup(project);
   check('Packaged Codex startup defaults to the role frontmatter tiers without an agent-model line',
-    r.code === 0 && /researcher=light/.test(r.out) && /implementer=standard/.test(r.out) && /reviewer=strong/.test(r.out), r.err || r.out);
+    r.code === 0 && /researcher=standard/.test(r.out) && /verifier=standard/.test(r.out) && /implementer=standard/.test(r.out) &&
+    /reviewer=strong/.test(r.out) && !/Agent models here/.test(r.out), r.err || r.out);
+  writeContract(project, '# Project contract\nagent-model: researcher haiku\n');
+  r = skillStartup(project);
+  check('Codex keeps the haiku tier for a contract that names it',
+    /researcher=light/.test(r.out) && /verifier=standard/.test(r.out) && !/Agent models here/.test(r.out), r.err || r.out);
   r = skillStartup(bareDir);
   check('Packaged Codex startup directs an unconfigured project to $helio-init',
     r.code === 0 && !r.err && /\$helio-init/.test(r.out) && !fs.existsSync(noHookHome), r.err || r.out);
@@ -475,12 +518,12 @@ function codexAgentTests() {
   // Distinguish aliases with identical model ids from the actual spawn route without a startup event.
   writeContract(project, '# Project contract\ncontext-budget: opus 160k, sonnet 120k, gpt-6-luna 70k, 90k\n');
   const cases = [
-    ['explicit opus', { model: 'gpt-6.2-sol', reasoning_effort: 'high' }, 'gpt-6.2-sol', 152000, '160k'],
-    ['explicit sonnet', { model: 'gpt-6.2-sol', reasoning_effort: 'medium' }, 'gpt-6.2-sol', 110000, '120k'],
-    ['native opus', { agent_type: 'heliotrop-reviewer-strong' }, 'gpt-6.2-sol', 152000, '160k'],
-    ['native sonnet', { agent_type: 'heliotrop-reviewer-standard' }, 'gpt-6.2-sol', 110000, '120k'],
-    ['ambiguous id', {}, 'gpt-6.2-sol', 85000, '90k'],
-    ['model id override', {}, 'gpt-6-luna', 67000, '70k'],
+    ['explicit opus', { model: 'gpt-6.2-sol', reasoning_effort: 'high' }, 'gpt-6.2-sol', 162000, '160k'],
+    ['explicit sonnet', { model: 'gpt-6.2-sol', reasoning_effort: 'medium' }, 'gpt-6.2-sol', 122000, '120k'],
+    ['native opus', { agent_type: 'heliotrop-reviewer-strong' }, 'gpt-6.2-sol', 162000, '160k'],
+    ['native sonnet', { agent_type: 'heliotrop-reviewer-standard' }, 'gpt-6.2-sol', 122000, '120k'],
+    ['ambiguous id', {}, 'gpt-6.2-sol', 92000, '90k'],
+    ['model id override', {}, 'gpt-6-luna', 72000, '70k'],
   ];
   const rootTrace = path.join(W, 'budget-t.jsonl');
   fs.writeFileSync(rootTrace, 'root');
@@ -498,7 +541,7 @@ function codexAgentTests() {
     const measure = hook('PostModelRequest', { turn_id: 'measure', status: 'completed', model, token_usage: { input_tokens: tokens }, ...agent });
     r = hook('PostToolUse', { turn_id: 'measure', tool_name: 'read_file', ...agent });
     check('Codex budget routing without SessionStart for ' + label,
-      spawn.code === 0 && measure.code === 0 && ctx(cleanJson(r)).includes('of the ~' + budget + ' slice budget'), r.out || r.err);
+      spawn.code === 0 && measure.code === 0 && ctx(cleanJson(r)).includes('past the ~' + budget + ' backstop'), r.out || r.err);
   }
 }
 
@@ -511,9 +554,9 @@ function tests() {
 
   // Guard: without a contract no hook does anything, whatever the input.
   const noC = Object.assign({}, base, { cwd: bareDir });
-  writeTranscript(main, [entry(usage(DEFAULT_MAIN_HARD + MAIN_REMIND_STEP))]);
+  writeTranscript(main, [entry(usage(DEFAULT_MAIN + BUDGET_REPEAT_STEP))]);
   r = run('context-budget.js', noC);
-  check('no contract: context-budget main silent even past the hard point', silent(r), `out='${r.out}' err='${r.err}'`);
+  check('no contract: context-budget main silent even past the main point', silent(r), `out='${r.out}' err='${r.err}'`);
   const agentN = path.join(W, 'proj', SID, 'subagents', 'agent-nc.jsonl');
   writeTranscript(agentN, [entry(usage(DEFAULT_BUDGET * 2), true)]);
   r = run('context-budget.js', Object.assign({}, noC, { agent_id: 'nc' }));
@@ -529,7 +572,7 @@ function tests() {
 
   // Legacy 2.x notes without a contract: session-start gives one line, the other hooks stay silent.
   const legacyLine = 'Project notes from an earlier engine version found (.claude/project.md); the engine is inactive until ' +
-    'they are migrated with /heliotrop:helio-init.';
+    '/heliotrop:helio-init creates a contract.';
   r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: legacyDir });
   j = parse(r.out);
   check('legacy project.md: session-start injects exactly the legacy line', j && ctx(j) === legacyLine && r.code === 0, JSON.stringify(ctx(j)));
@@ -547,135 +590,9 @@ function tests() {
   check('findProjectDir: none gives null', common.findProjectDir(bareDir) === null, String(common.findProjectDir(bareDir)));
   check('findProjectDir: a contract-less project.md is not a contract', common.findProjectDir(legacyDir) === null, String(common.findProjectDir(legacyDir)));
 
-  // Main thread below the notice point: a sidechain entry far above must be skipped.
-  writeTranscript(main, [entry(usage(DEFAULT_MAIN_NOTICE - 10000)), entry(usage(DEFAULT_MAIN_HARD + 100000), true)]);
-  r = run('context-budget.js', base);
-  check('main below the notice point: no output (sidechain skipped)', r.out === '' && r.code === 0, `out='${r.out}' code=${r.code}`);
-
-  writeTranscript(main, [entry(usage(DEFAULT_MAIN_NOTICE))]);
-  r = run('context-budget.js', base); j = parse(r.out);
-  const hardRules = /orchestrator's `## Core rules`/;
-  check('main notice point', j && ctx(j).startsWith(`Main context: ~${K(DEFAULT_MAIN_NOTICE)} tokens, notice point (~${K(DEFAULT_MAIN_NOTICE)}) reached`) &&
-    hardRules.test(ctx(j)) && !/Heliotrop/.test(ctx(j)) && j.systemMessage.startsWith('Main context: '),
-    `${j && j.systemMessage} [${lens(j)}]`);
-  check('main notice texts <= 300 chars', j && ctx(j).length <= 300 && (j.systemMessage || '').length <= 300, lens(j));
-  r = run('context-budget.js', base);
-  check('main notice point not repeated', r.out === '', `out='${r.out}'`);
-
-  writeTranscript(main, [entry(usage(DEFAULT_MAIN_HARD))]);
-  r = run('context-budget.js', base); j = parse(r.out);
-  check('main hard point', j && ctx(j).startsWith(`Main context: ~${K(DEFAULT_MAIN_HARD)} tokens, hard point (~${K(DEFAULT_MAIN_HARD)}) reached`) &&
-    hardRules.test(ctx(j)) && /handing over/.test(j.systemMessage), `${j && j.systemMessage} [${lens(j)}]`);
-
-  // Reminder step: one reminder per further MAIN_REMIND_STEP past the hard point.
-  const remind1 = DEFAULT_MAIN_HARD + MAIN_REMIND_STEP;
-  writeTranscript(main, [entry(usage(remind1))]);
-  r = run('context-budget.js', base); j = parse(r.out);
-  check('main first reminder one step past the hard point', j && ctx(j).startsWith(`Main context: ~${K(remind1)}`) &&
-    new RegExp(`past the ~${K(DEFAULT_MAIN_HARD)} hard point`).test(ctx(j)) && hardRules.test(ctx(j)), `${j && j.systemMessage} [${lens(j)}]`);
-  r = run('context-budget.js', base);
-  check('main first reminder not repeated', r.out === '', `out='${r.out}'`);
-  writeTranscript(main, [entry(usage(remind1 + MAIN_REMIND_STEP - 1000))]);
-  r = run('context-budget.js', base);
-  check('main no reminder within the same step', r.out === '', `out='${r.out}'`);
-  const remind2 = remind1 + MAIN_REMIND_STEP;
-  writeTranscript(main, [entry(usage(remind2))]);
-  r = run('context-budget.js', base); j = parse(r.out);
-  check('main next reminder after a further step', j && ctx(j).startsWith(`Main context: ~${K(remind2)}`) && /hard point/.test(ctx(j)),
-    `${j && j.systemMessage}`);
-
-  // A compaction resets the level.
-  fs.writeFileSync(path.join(STATE, `main-${SID}.json`), JSON.stringify({ level: 2 }));
-  run('session-start.js', { session_id: SID, source: 'compact', cwd: plainDir, hook_event_name: 'SessionStart' });
-  const st = readJson(path.join(STATE, `main-${SID}.json`));
-  check('compact resets level, no cache field', st && st.level === -1 && !('cacheNotice' in st), JSON.stringify(st));
-  const afterCompact = DEFAULT_MAIN_NOTICE + 10000;
-  writeTranscript(main, [entry(usage(afterCompact))]);
-  r = run('context-budget.js', base); j = parse(r.out);
-  check('after compact the notice point fires again', j && new RegExp(`~${K(afterCompact)}`).test(j.systemMessage), `${j && j.systemMessage}`);
-
-  // No prompt-cache notice any more: a 5-minute cache write at small context is silent.
-  const SID2 = 'sess2';
-  const main2 = path.join(W, 'proj', `${SID2}.jsonl`);
-  const u5 = usage(20000);
-  u5.cache_creation = { ephemeral_5m_input_tokens: 3000, ephemeral_1h_input_tokens: 0 };
-  writeTranscript(main2, [entry(u5)]);
-  r = run('context-budget.js', Object.assign({}, base, { session_id: SID2, transcript_path: main2 }));
-  check('5-minute cache write: no notice', r.out === '', `out='${r.out}'`);
-
-  // Subagent in a project without overrides: default budget.
-  const agentF = path.join(W, 'proj', SID, 'subagents', 'agent-abc.jsonl');
-  const warnTokens = Math.round(DEFAULT_BUDGET * (WARN_AT + 0.05));
-  writeTranscript(agentF, [entry(usage(warnTokens), true)]);
+  mainPointTests(SID, main, base);
   const sub = Object.assign({}, base, { agent_id: 'abc', agent_type: 'heliotrop:researcher' });
-  r = run('context-budget.js', sub); j = parse(r.out);
-  const lvl0 = ctx(j);
-  check('subagent warning at the default budget',
-    j && lvl0 === `Context budget: ~${K(warnTokens)} tokens of the ~${K(DEFAULT_BUDGET)} slice budget; plan to finish within it (helio-protocol, Budget).` &&
-    !j.systemMessage, lvl0.slice(0, 90));
-  r = run('context-budget.js', sub);
-  check('subagent warning once', r.out === '', `out='${r.out}'`);
-  const pastTokens = DEFAULT_BUDGET + 1000;
-  writeTranscript(agentF, [entry(usage(pastTokens), true)]);
-  r = run('context-budget.js', sub); j = parse(r.out);
-  const lvl1 = ctx(j);
-  check('subagent budget reached', j &&
-    lvl1 === `Context budget: ~${K(pastTokens)} tokens, past the ~${K(DEFAULT_BUDGET)} slice budget; wrap up and return \`Status: partial\` (helio-protocol, Budget).`,
-    lvl1.slice(0, 90));
-  const farTokens = Math.round(DEFAULT_BUDGET * (1 + 2 * REMIND_EVERY + 0.05));
-  writeTranscript(agentF, [entry(usage(farTokens), true)]);
-  r = run('context-budget.js', sub); j = parse(r.out);
-  check('subagent far past the budget: stop', j && ctx(j).startsWith('Context budget: ') &&
-    new RegExp(`far past the ~${K(DEFAULT_BUDGET)} slice budget; stop now and return \`Status: partial\` \\(helio-protocol, Budget\\)\\.$`).test(ctx(j)), ctx(j).slice(0, 90));
-  // Subagent in a project whose contract overrides the budget (50k).
-  const agentG = path.join(W, 'proj', SID, 'subagents', 'agent-def.jsonl');
-  writeTranscript(agentG, [entry(usage(45000), true)]);
-  r = run('context-budget.js', Object.assign({}, sub, { agent_id: 'def', cwd: notesDir })); j = parse(r.out);
-  check('subagent with a contract override of the budget', j && /~45k tokens of the ~50k/.test(ctx(j)), ctx(j).slice(0, 90));
-  // The same from a subdirectory of the project.
-  const agentS = path.join(W, 'proj', SID, 'subagents', 'agent-sub.jsonl');
-  writeTranscript(agentS, [entry(usage(45000), true)]);
-  r = run('context-budget.js', Object.assign({}, sub, { agent_id: 'sub', cwd: deepDir })); j = parse(r.out);
-  check('contract found from a subdirectory cwd (context-budget)', j && /~45k tokens of the ~50k/.test(ctx(j)), ctx(j).slice(0, 90));
-  // Per-model budgets: the model id in the subagent's transcript picks the item; a bare value covers other models.
-  const modelDir = path.join(W, 'permodel');
-  writeContract(modelDir, '# Project contract\ncontext-budget: opus 150k, sonnet 60k, 40k\n');
-  const modelEntry = (tokens, model) => JSON.stringify({ type: 'assistant', isSidechain: true, message: { role: 'assistant', model, usage: usage(tokens) } });
-  [['opus', 'claude-opus-4-5', 130000, 150], ['sonnet', 'claude-sonnet-4-5', 55000, 60], ['haiku', 'claude-haiku-4-5', 35000, 40]]
-    .forEach(([id, model, tokens, budgetK]) => {
-      writeTranscript(path.join(W, 'proj', SID, 'subagents', `agent-pm-${id}.jsonl`), [modelEntry(tokens, model)]);
-      r = run('context-budget.js', Object.assign({}, sub, { agent_id: `pm-${id}`, cwd: modelDir })); j = parse(r.out);
-      check(`per-model budget: ${model} gets ${budgetK}k`, j && ctx(j).includes(`of the ~${budgetK}k slice budget`), ctx(j).slice(0, 90));
-    });
-  check('per-model budget without a bare value: other models get the default',
-    common.readBudget('context-budget: opus 150k\n', 'claude-sonnet-4-5') === DEFAULT_BUDGET &&
-    common.readBudget('context-budget: opus 150k\n', 'claude-opus-4-5') === 150000 &&
-    common.readBudget('context-budget: opus 150k\n') === DEFAULT_BUDGET, 'readBudget');
-  check('per-model budget: an invalid item voids the whole line',
-    common.readBudget('context-budget: opus 150k, sonnet lots\n', 'claude-opus-4-5') === DEFAULT_BUDGET &&
-    common.readBudget('context-budget: 50k, 60k\n') === DEFAULT_BUDGET &&
-    common.invalidNumberLines('context-budget: opus 150k, sonnet lots\n').length === 1, 'readBudget');
-  check('describeBudget states the per-model budgets',
-    common.describeBudget('context-budget: opus 150k, sonnet 100k\n') === `150k for opus, 100k for sonnet, ${K(DEFAULT_BUDGET)} otherwise`,
-    common.describeBudget('context-budget: opus 150k, sonnet 100k\n'));
-  // Overrides are matched at line start only: an indented line does not count.
-  const indentDir = path.join(W, 'indented');
-  writeContract(indentDir, '# Project contract\n  context-budget: 50k\n  main-context: 10k / 20k\n');
-  const agentH = path.join(W, 'proj', SID, 'subagents', 'agent-ghi.jsonl');
-  writeTranscript(agentH, [entry(usage(45000), true)]);
-  r = run('context-budget.js', Object.assign({}, sub, { agent_id: 'ghi', cwd: indentDir }));
-  check('override not at line start ignored (default budget)', r.out === '', `out='${r.out}'`);
-  // main-context override from the contract: 30k / 40k.
-  const mainDir = path.join(W, 'mainpoints');
-  writeContract(mainDir, '# Project contract\nmain-context: 30k / 40k\n');
-  const SID4 = 'sess4';
-  const main4 = path.join(W, 'proj', `${SID4}.jsonl`);
-  writeTranscript(main4, [entry(usage(35000))]);
-  r = run('context-budget.js', Object.assign({}, base, { session_id: SID4, transcript_path: main4, cwd: mainDir })); j = parse(r.out);
-  check('main-context override: notice at its first point', j && /^Main context: ~35k/.test(ctx(j)), `${j && j.systemMessage}`);
-  // Subagent calls leave the main state alone.
-  const st2 = readJson(path.join(STATE, `main-${SID}.json`));
-  check('subagent call leaves main state', st2 && st2.level === 0, JSON.stringify(st2));
+  subagentTests(SID, sub);
 
   // post-edit: the contract's on-edit check, found from the project or a subdirectory.
   const edited = path.join(editDir, 'a.txt');
@@ -755,23 +672,23 @@ function tests() {
   fs.mkdirSync(path.join(fakeRoot, 'core'), { recursive: true });
   const rulesFixture = [
     '# Orchestrator rules', '', 'Intro.', '',
-    '## Core rules', 'Budget {{context-budget}}; notice {{main-notice}}; hard {{main-hard}}; step {{main-remind}}; again {{context-budget}}.', '',
+    '## Core rules', 'Budget {{context-budget}}; point {{main-hard}}; area {{state-dir}}; again {{context-budget}}.', '',
     '## Session start', '1. Read {{contract-path}}.', '2. Working: {{working-path}}.', '',
     '## Guidance', 'G body', ''].join('\n');
   fs.writeFileSync(path.join(fakeRoot, 'core', 'orchestrator.md'), rulesFixture);
   fs.writeFileSync(path.join(fakeRoot, 'core', 'working.md'), '# Working\n');
   const fakeWorking = path.join(fakeRoot, 'core', 'working.md');
-  const expectedLine = (b, n, h, s) => `Budget ${b}; notice ${n}; hard ${h}; step ${s}; again ${b}.`;
+  const expectedLine = (b, h) => `Budget ${b}; point ${h}; area .claude/heliotrop; again ${b}.`;
   const pathLines = (contractAbs, workingAbs) => `1. Read ${contractAbs}.\n2. Working: ${workingAbs}.`;
   r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: plainDir }, { CLAUDE_PLUGIN_ROOT: fakeRoot });
   c = ctx(parse(r.out));
   check('placeholders replaced by the defaults, none left',
-    c.includes(expectedLine(K(DEFAULT_BUDGET), K(DEFAULT_MAIN_NOTICE), K(DEFAULT_MAIN_HARD), K(MAIN_REMIND_STEP))) && !c.includes('{{'),
+    c.includes(expectedLine(K(DEFAULT_BUDGET), K(DEFAULT_MAIN))) && !c.includes('{{'),
     JSON.stringify(c.split('\n')[5]));
   r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: notesDir }, { CLAUDE_PLUGIN_ROOT: fakeRoot });
   c = ctx(parse(r.out));
   check('placeholders replaced by the contract overrides, none left',
-    c.includes(expectedLine('50k', '120k', '180k', K(MAIN_REMIND_STEP))) && !c.includes('{{'), JSON.stringify(c.split('\n')[5]));
+    c.includes(expectedLine('50k', '180k')) && !c.includes('{{'), JSON.stringify(c.split('\n')[5]));
   check('rules only: contract and working.md by absolute path, contract text not injected, no init suggestion',
     c.startsWith('# Orchestrator rules') && c.includes(pathLines(path.join(notesDir, common.CONTRACT), fakeWorking)) && c.endsWith('G body\n') &&
     !c.includes('We ship on Fridays') && !c.includes('# Project contract') &&
@@ -788,13 +705,13 @@ function tests() {
   r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: oldDir }, { CLAUDE_PLUGIN_ROOT: fakeRoot });
   j = parse(r.out); c = ctx(j);
   check('3.x contract: read for the overrides, its own absolute path given, text not injected, then the migration notice',
-    c.includes(expectedLine('50k', '120k', '180k', K(MAIN_REMIND_STEP))) &&
+    c.includes(expectedLine('50k', '180k')) &&
     c.includes(pathLines(path.join(oldDir, common.CONTRACT_3X), fakeWorking)) && !c.includes('We ship on Fridays') &&
     c.endsWith(`G body\n\n${migrateLine}\n`) && j.systemMessage === migrateLine, JSON.stringify(c.slice(-160)));
   const agentO = path.join(W, 'proj', SID, 'subagents', 'agent-old3x.jsonl');
-  writeTranscript(agentO, [entry(usage(45000), true)]);
+  writeTranscript(agentO, [entry(usage(55000), true)]);
   r = run('context-budget.js', Object.assign({}, sub, { agent_id: 'old3x', cwd: oldDir })); j = parse(r.out);
-  check('3.x contract: context-budget reads its override', j && /~45k tokens of the ~50k/.test(ctx(j)), ctx(j).slice(0, 90));
+  check('3.x contract: context-budget reads its override', j && /~55k tokens, past the ~50k backstop/.test(ctx(j)), ctx(j).slice(0, 90));
 
   // Both contracts present: the canonical one wins, with no migration notice.
   const bothDir = path.join(W, 'both');
@@ -804,17 +721,17 @@ function tests() {
   j = parse(r.out); c = ctx(j);
   check('both contracts: the canonical one wins, no migration notice',
     c.includes(pathLines(path.join(bothDir, common.CONTRACT), fakeWorking)) && !c.includes('We ship on Fridays') && !c.includes('# Old contract') &&
-    c.includes(expectedLine('50k', '120k', '180k', K(MAIN_REMIND_STEP))) && !c.includes('/heliotrop:helio-init') && !j.systemMessage,
+    c.includes(expectedLine('50k', '180k')) && !c.includes('/heliotrop:helio-init') && !j.systemMessage,
     JSON.stringify(c.slice(-120)));
 
   // A number line that is present but invalid: its default applies, with one warning line each.
   const badDir = path.join(W, 'badnumbers');
-  writeContract(badDir, '# Project contract\ncontext-budget: lots\nmain-context: 10k\n');
+  writeContract(badDir, '# Project contract\ncontext-budget: lots\nmain-context: 20k / 10k\n');
   r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: badDir }, { CLAUDE_PLUGIN_ROOT: fakeRoot });
   j = parse(r.out); c = ctx(j);
-  const warnings = ['context-budget: lots', 'main-context: 10k'].map((l) => `Contract line ignored, invalid value (the default applies): ${l}`);
+  const warnings = ['context-budget: lots', 'main-context: 20k / 10k'].map((l) => `Contract line ignored, invalid value (the default applies): ${l}`);
   check('invalid number lines: defaults apply, one warning each after the rules, also to the user',
-    c.includes(expectedLine(K(DEFAULT_BUDGET), K(DEFAULT_MAIN_NOTICE), K(DEFAULT_MAIN_HARD), K(MAIN_REMIND_STEP))) &&
+    c.includes(expectedLine(K(DEFAULT_BUDGET), K(DEFAULT_MAIN))) &&
     c.endsWith(`G body\n\n${warnings.join('\n')}\n`) && j.systemMessage === warnings.join('\n'),
     JSON.stringify(c.slice(-200)));
 
@@ -826,7 +743,7 @@ function tests() {
   r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: emptyDir }, { CLAUDE_PLUGIN_ROOT: fakeRoot });
   j = parse(r.out); c = ctx(j);
   check('empty contract: rules still injected with the defaults, one notice line after, also to the user, <= 300 chars',
-    c.includes(expectedLine(K(DEFAULT_BUDGET), K(DEFAULT_MAIN_NOTICE), K(DEFAULT_MAIN_HARD), K(MAIN_REMIND_STEP))) &&
+    c.includes(expectedLine(K(DEFAULT_BUDGET), K(DEFAULT_MAIN))) &&
     c.endsWith(`G body\n\n${emptyNotice}\n`) && j.systemMessage === emptyNotice &&
     emptyNotice.length <= 300, JSON.stringify(c.slice(-200)));
 
@@ -836,9 +753,8 @@ function tests() {
   const realRules = fs.readFileSync(path.join(realCore, 'orchestrator.md'), 'utf8').trimEnd();
   r = run('session-start.js', { session_id: 'x', source: 'startup', cwd: plainDir });
   c = ctx(parse(r.out));
-  const hasPlaceholders = /\{\{(context-budget|main-notice|main-hard|main-remind|contract-path|working-path|state-dir)\}\}/.test(realRules);
-  const realExpected = realRules.split('{{context-budget}}').join(K(DEFAULT_BUDGET)).split('{{main-notice}}').join(K(DEFAULT_MAIN_NOTICE))
-    .split('{{main-hard}}').join(K(DEFAULT_MAIN_HARD)).split('{{main-remind}}').join(K(MAIN_REMIND_STEP))
+  const hasPlaceholders = /\{\{(context-budget|main-hard|contract-path|working-path|state-dir)\}\}/.test(realRules);
+  const realExpected = realRules.split('{{context-budget}}').join(K(DEFAULT_BUDGET)).split('{{main-hard}}').join(K(DEFAULT_MAIN))
     .split('{{contract-path}}').join(path.join(plainDir, common.CONTRACT)).split('{{working-path}}').join(path.join(realCore, 'working.md'))
     .split('{{state-dir}}').join('.claude/heliotrop');
   check('real orchestrator.md: rules with the defaults and paths substituted, no contract text, no placeholder left',
@@ -862,62 +778,9 @@ function tests() {
   run('session-start.js', { session_id: 'x', source: 'startup', cwd: bareDir });
   check('state older than 7 days deleted', !fs.existsSync(old) && fs.existsSync(path.join(STATE, `main-${SID}.json`)), fs.readdirSync(STATE).join(','));
 
-  // return-format (SubagentStop): an engine agent's return is held to the skeleton and the limits, once.
-  const good = common.RETURN_FIELDS.map((f) => `${f}: none`).join('\n');
-  const stop = { session_id: SID, transcript_path: main, cwd: plainDir, hook_event_name: 'SubagentStop', agent_id: 'rf',
-    agent_type: 'heliotrop:implementer', stop_hook_active: false, last_assistant_message: good };
-  r = run('return-format.js', stop);
-  check('return-format: a return in the skeleton passes', silent(r), `out='${r.out}'`);
-  const long = good + '\n' + Array.from({ length: common.RETURN_MAX_LINES }, (_, i) => `- changed src/f${i}.cpp`).join('\n');
-  r = run('return-format.js', Object.assign({}, stop, { last_assistant_message: long })); j = parse(r.out);
-  check('return-format: an overlong return is sent back', j && j.decision === 'block' && /lines \(max/.test(j.reason), r.out.slice(0, 120));
-  r = run('return-format.js', Object.assign({}, stop, { last_assistant_message: 'Status: done\nResult: ok' })); j = parse(r.out);
-  check('return-format: missing fields are sent back', j && j.decision === 'block' && /missing fields: Versions/.test(j.reason), r.out.slice(0, 160));
-  r = run('return-format.js', Object.assign({}, stop, { last_assistant_message: long, stop_hook_active: true }));
-  check('return-format: the second stop passes', silent(r), `out='${r.out}'`);
-  r = run('return-format.js', Object.assign({}, stop, { last_assistant_message: long, agent_type: 'general-purpose' }));
-  check('return-format: a non-engine agent is not checked', silent(r), `out='${r.out}'`);
-  r = run('return-format.js', Object.assign({}, stop, { last_assistant_message: long, cwd: bareDir }));
-  check('return-format: no contract, silent', silent(r), `out='${r.out}'`);
-  const agentR = path.join(W, 'proj', SID, 'subagents', 'agent-rf.jsonl');
-  writeTranscript(agentR, [JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: long }] } })]);
-  const noMsg = Object.assign({}, stop); delete noMsg.last_assistant_message;
-  r = run('return-format.js', noMsg); j = parse(r.out);
-  check('return-format: reads the return from the agent transcript', j && j.decision === 'block', r.out.slice(0, 120));
-
-  // agent-model: the contract's `agent-model:` sets the model of an engine agent called without one.
-  const amDir = path.join(W, 'agentmodel');
-  writeContract(amDir, '# Project contract\nagent-model: researcher sonnet, verifier Sonnet, default opus # note\n');
-  const amBad = path.join(W, 'agentmodel-bad');
-  writeContract(amBad, '# Project contract\nagent-model: researcher sonnet, nosuchagent opus\n');
-  const amNone = path.join(W, 'agentmodel-none');
-  writeContract(amNone, '# Project contract\ncontext-budget: 50k\n');
-  const call = (cwd, input) => run('agent-model.js', { session_id: SID, cwd, hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: input });
-  const brief = { subagent_type: 'heliotrop:researcher', description: 'd', prompt: 'p' };
-  r = call(amDir, brief); j = parse(r.out);
-  const upd = j && j.hookSpecificOutput;
-  check('agent-model: override applied, rest of the input kept',
-    upd && upd.hookEventName === 'PreToolUse' && upd.updatedInput.model === 'sonnet' && upd.updatedInput.prompt === 'p' &&
-    upd.updatedInput.subagent_type === brief.subagent_type && r.code === 0, r.out);
-  check('agent-model: grants no permission decision', upd && !('permissionDecision' in upd), r.out);
-  r = call(amDir, Object.assign({}, brief, { subagent_type: 'heliotrop:verifier' })); j = parse(r.out);
-  check('agent-model: the model value is case-folded', j && j.hookSpecificOutput.updatedInput.model === 'sonnet', r.out);
-  r = call(amDir, Object.assign({}, brief, { subagent_type: 'heliotrop:reviewer' })); j = parse(r.out);
-  check('agent-model: default covers an agent not named', j && j.hookSpecificOutput.updatedInput.model === 'opus', r.out);
-  r = call(amDir, Object.assign({}, brief, { model: 'haiku' }));
-  check('agent-model: an explicit model wins', silent(r), `out='${r.out}'`);
-  r = call(amDir, Object.assign({}, brief, { subagent_type: 'general-purpose' }));
-  check('agent-model: a non-engine agent is untouched', silent(r), `out='${r.out}'`);
-  r = call(amNone, brief);
-  check('agent-model: no override leaves the input unchanged', silent(r), `out='${r.out}'`);
-  r = call(bareDir, brief);
-  check('agent-model: no contract leaves the input unchanged', silent(r), `out='${r.out}'`);
-  r = call(amBad, brief);
-  check('agent-model: a malformed line leaves the input unchanged', silent(r), `out='${r.out}'`);
-  r = run('session-start.js', { session_id: SID, cwd: amBad, hook_event_name: 'SessionStart' }); j = parse(r.out);
-  check('agent-model: session start warns about a malformed line', j && /Contract line ignored.*agent-model:/.test(ctx(j)), r.out.slice(0, 120));
-  r = run('agent-model.js', { cwd: amDir, tool_name: 'Agent' });
-  check('agent-model: input without tool_input is silent', silent(r), `out='${r.out}'`);
+  returnFormatTests(SID, main);
+  agentModelTests(SID);
+  archiveTests();
 
   // The plugin version equals the newest version heading of the CHANGELOG.
   const version = (readJson(path.join(REPO, 'plugins', 'heliotrop', '.claude-plugin', 'plugin.json')) || {}).version;
@@ -931,6 +794,671 @@ function tests() {
       check(`node --check ${host} ${f}`, s.status === 0, (s.stderr || '').trim().split('\n')[0] || 'ok');
     }
   }
+}
+
+// A preload that moves a hook's clock forward, so that "later" needs no waiting and no knowledge of the hook's state.
+const CLOCK = path.join(ROOT, 'clock.js');
+fs.writeFileSync(CLOCK, 'const now = Date.now; const offset = Number(process.env.FAKE_OFFSET_MS); Date.now = () => now() + offset;\n');
+const later = (ms) => ({ NODE_OPTIONS: `--require "${CLOCK.split(path.sep).join('/')}"`, FAKE_OFFSET_MS: String(ms) });
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
+const ago = (minutes) => new Date(Date.now() - minutes * MINUTE).toISOString();
+
+function mainPointTests(SID, main, base) {
+  const assistant = (tokens) => entry(usage(tokens));
+  const human = (minutes, content = 'hi') => ({ type: 'user', timestamp: ago(minutes), origin: { kind: 'human' }, message: { content } });
+  const at = K(DEFAULT_MAIN);
+  const head = (tokens, point = DEFAULT_MAIN) => `Main context: ~${K(tokens)} tokens, past the ~${K(point)} point`;
+  const PRESENT = 'mention it once, in one sentence, and work on';
+  const CLOSE = 'finish the current topic, close through `helio-end` and start no further queue item';
+  const presentText = (tokens, point) => `${head(tokens, point)}. The user is present: ${PRESENT}.`;
+  const silentText = (tokens, minutes, point) => `${head(tokens, point)}. The user has been silent for ${minutes} minutes: ${CLOSE}.`;
+  const unknownText = (tokens, point) => `${head(tokens, point)}. If the user wrote within the last 30 minutes, ${PRESENT}; otherwise ${CLOSE}.`;
+  const isPresent = (text) => text.includes('The user is present');
+  const isSilent = (text) => /The user has been silent for \d+ minutes/.test(text);
+  const isUnknown = (text) => text.includes('If the user wrote within the last');
+
+  let count = 0;
+  // A fresh session whose transcript holds `records`; returns a function that runs the hook on it.
+  const session = (records, cwd = plainDir) => {
+    const id = `main-case-${count++}`;
+    const file = path.join(W, 'proj', `${id}.jsonl`);
+    const write = (list) => writeTranscript(file, list.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))));
+    write(records);
+    const call = (extraEnv) => {
+      const r = run('context-budget.js', Object.assign({}, base, { session_id: id, transcript_path: file, cwd }), extraEnv);
+      const j = parse(r.out);
+      return { r, j, text: ctx(j), user: (j && j.systemMessage) || '' };
+    };
+    return Object.assign(call, { id, file, write });
+  };
+
+  // The point, and the sidechain that must not count.
+  let call = session([human(1), assistant(DEFAULT_MAIN - 1), entry(usage(DEFAULT_MAIN * 3), true)]);
+  let x = call();
+  check('main below the point: silent (sidechain skipped)', silent(x.r), x.r.out || x.r.err);
+
+  call = session([human(2), assistant(DEFAULT_MAIN)]);
+  x = call();
+  check('main at the point, user present: the exact present form for model and user',
+    x.text === presentText(DEFAULT_MAIN) && x.user === `${head(DEFAULT_MAIN)}.` && x.text.length <= 300, x.r.out || x.r.err);
+  call.write([human(2), assistant(DEFAULT_MAIN * 2)]);
+  x = call();
+  check('main present form is not repeated, however far the context grows', silent(x.r), x.r.out || x.r.err);
+  x = call(later(10 * MINUTE));
+  check('main user silent for 12 minutes after the present form: nothing', silent(x.r), x.r.out || x.r.err);
+  x = call(later(30 * MINUTE));
+  check('main user silent for 30+ minutes after the present form: the unattended form once',
+    x.text === silentText(DEFAULT_MAIN * 2, 32) && x.user === `${head(DEFAULT_MAIN * 2)}; finishing the current topic and closing the session.`,
+    x.r.out || x.r.err);
+  x = call(later(31 * MINUTE));
+  const again = call(later(600 * MINUTE));
+  check('main nothing follows the unattended form', silent(x.r) && silent(again.r), x.r.out + again.r.out);
+
+  call = session([human(2), assistant(DEFAULT_MAIN)]);
+  call();
+  call.write([human(2), human(-35), assistant(DEFAULT_MAIN)]); // the user writes again 35 minutes from now
+  x = call(later(40 * MINUTE));
+  check('main a user who wrote again stays present (measured from the last message)', silent(x.r), x.r.out || x.r.err);
+  x = call(later(70 * MINUTE));
+  check('main silence after that later message still gets the unattended form', x.text === silentText(DEFAULT_MAIN, 35), x.r.out || x.r.err);
+
+  call = session([human(45), assistant(DEFAULT_MAIN)]);
+  x = call();
+  check('main user already silent: the unattended form directly', x.text === silentText(DEFAULT_MAIN, 45) && x.text.length <= 300,
+    x.r.out || x.r.err);
+  call.write([human(45), human(0), assistant(DEFAULT_MAIN * 2)]);
+  x = call(later(120 * MINUTE));
+  check('main after the unattended form nothing is said again, also when the user returned', silent(x.r), x.r.out || x.r.err);
+
+  x = session([human(29), assistant(DEFAULT_MAIN)])();
+  check('main silent for 29 minutes counts as present', isPresent(x.text), x.r.out || x.r.err);
+  x = session([human(30), assistant(DEFAULT_MAIN)])();
+  check('main silent for 30 minutes counts as away', isSilent(x.text), x.r.out || x.r.err);
+  const note = (ms) => (common.contextNotice('', DEFAULT_MAIN, false, '', -1, () => ms) || {}).context || '';
+  check('main silence boundary to the millisecond',
+    isSilent(note(USER_SILENT_MS)) && isPresent(note(USER_SILENT_MS - 1)), note(USER_SILENT_MS - 1));
+
+  call = session([assistant(DEFAULT_MAIN)]);
+  x = call();
+  check('main time unknown (no user record): the exact combined form',
+    x.text === unknownText(DEFAULT_MAIN) && x.user === `${head(DEFAULT_MAIN)}.` && x.text.length <= 300, x.r.out || x.r.err);
+  x = call(later(120 * MINUTE));
+  check('main time unknown: said once only', silent(x.r), x.r.out || x.r.err);
+  x = session([{ type: 'user', origin: { kind: 'human' }, message: { content: 'hi' } }, assistant(DEFAULT_MAIN)])();
+  check('main time unknown (undated user record): the combined form', isUnknown(x.text), x.r.out || x.r.err);
+
+  // Records that are not the user: after a message 45 minutes old, one of these written now changes nothing.
+  const result = [{ type: 'tool_result', tool_use_id: 't', content: 'ok' }];
+  const user = (content, extra) => Object.assign({ type: 'user', message: { content } }, extra);
+  const queued = (extra, prompt = 'do it') => ({ type: 'attachment',
+    attachment: Object.assign({ type: 'queued_command', commandMode: 'prompt', prompt }, extra) });
+  const HUMAN = { origin: { kind: 'human' } };
+  const hostTexts = ['<system-reminder>x</system-reminder>', '<task-notification>x', '<agent-message from="a">x',
+    '<local-command-stdout>x', '<local-command-caveat>x', '<user-prompt-submit-hook>x', '[Request interrupted by user]',
+    'Another Claude session sent a message: x', 'Stop hook feedback: x', 'This session is being continued from a previous one'];
+  const notUser = [
+    ['tool result', user(result)],
+    ['tool result with other tool data', user(result, { toolUseResult: { stdout: 'x' } })],
+    ['meta record', user('Base directory for this skill', { isMeta: true })],
+    ['meta record with a human origin', user('x', { isMeta: true, ...HUMAN })],
+    ['compaction summary', user('Summary', { isCompactSummary: true })],
+    ['sidechain record', user('x', { isSidechain: true, ...HUMAN })],
+    ['task notification origin', user('done', { origin: { kind: 'task-notification' } })],
+    ['peer origin', user('hello', { origin: { kind: 'peer' } })],
+    ['queued task notification', queued({ commandMode: 'task-notification', origin: { kind: 'task-notification' } })],
+    ['queued peer prompt', queued({ origin: { kind: 'peer' } })],
+    ['queued meta prompt', queued({ isMeta: true, ...HUMAN })],
+    ['queued host text without origin', queued({}, '<system-reminder>x')],
+    ['question that timed out', user(result, { toolUseResult: { questions: [{ question: 'q' }], answers: {}, afkTimeoutMs: 60000 } })],
+    ['question that timed out with a default answer', user(result,
+      { toolUseResult: { questions: [{ question: 'q' }], answers: { q: 'a' }, afkTimeoutMs: 60000 } })],
+    ['tool result quoting a rejection', user([{ type: 'tool_result', tool_use_id: 't', content: 'log: the user said: no' }])],
+    ['tool result quoting a plan approval', user([{ type: 'tool_result', tool_use_id: 't', content: '1: User has approved your plan' }])],
+    ['reminder blocks alone', user([{ type: 'text', text: '<system-reminder>a</system-reminder>' },
+      { type: 'text', text: '<system-reminder>b</system-reminder>' }])],
+    ['other attachment', { type: 'attachment', attachment: { type: 'hook_additional_context', content: ['"user"'] } }],
+    ['assistant text', { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: '"user"' }] } }],
+    ['host text in blocks', user([{ type: 'text', text: '<task-notification>x' }])],
+    ...hostTexts.map((text) => [`host text ${text.slice(0, 24)}`, user(text)]),
+  ];
+  for (const [label, record] of notUser) {
+    x = session([human(45), Object.assign({ timestamp: ago(0) }, record), assistant(DEFAULT_MAIN)])();
+    check(`main not a user message: ${label}`, x.text === silentText(DEFAULT_MAIN, 45), x.r.out || x.r.err);
+  }
+  const fromTheUser = [
+    ['human message in content blocks', user([{ type: 'text', text: 'hi' }], HUMAN)],
+    ['queued prompt typed while the agent worked', queued(HUMAN)],
+    ['queued prompt without origin', queued({})],
+    ['answer to a question', user(result, { toolUseResult: { questions: [{ question: 'q' }], answers: { q: 'a' } } })],
+    ['plain text without origin', user('please continue')],
+    ['typed command without origin', user('<command-name>/compact</command-name>')],
+    ['pasted image alone', user([{ type: 'image', source: {} }])],
+    ['typed reply to a question', user(result, { toolUseResult: { questions: [{ question: 'q' }], answers: {}, response: 'later' } })],
+    ['plan approval', user([{ type: 'tool_result', tool_use_id: 't', content: 'User has approved your plan. You can now start coding.' }])],
+    ['rejection with a comment', user([{ type: 'tool_result', tool_use_id: 't', is_error: true,
+      content: "The user doesn't want to proceed with this tool use. The tool use was rejected. To tell you how to proceed, the user said:\nstop" }])],
+    ['words behind a reminder block, without origin', user([{ type: 'text', text: '<system-reminder>x</system-reminder>' },
+      { type: 'text', text: 'real words' }])],
+  ];
+  for (const [label, record] of fromTheUser) {
+    x = session([human(45), Object.assign({ timestamp: ago(1) }, record), assistant(DEFAULT_MAIN)])();
+    check(`main a user message: ${label}`, isPresent(x.text), x.r.out || x.r.err);
+  }
+
+  const big = user([{ type: 'tool_result', tool_use_id: 't', content: 'x'.repeat(2 * 1024 * 1024) }]);
+  x = session([human(45), big, assistant(DEFAULT_MAIN)])();
+  check('main the user message is found before megabytes of tool results', x.text === silentText(DEFAULT_MAIN, 45), x.r.out.slice(0, 200));
+  x = session([assistant(1000), human(45, 'ż'.repeat(1500 * 1024)), assistant(DEFAULT_MAIN)])();
+  check('main a user message longer than a read block is found', x.text === silentText(DEFAULT_MAIN, 45), x.r.out.slice(0, 200));
+
+  // `main-context:`: one value or a pair whose second value counts.
+  const pointCase = (label, line, point) => {
+    const dir = path.join(W, `point-${label}`);
+    writeContract(dir, `# Project contract\n${line}\n`);
+    const under = session([human(1), assistant(point - 1000)], dir)();
+    const over = session([human(1), assistant(point)], dir)();
+    check(`main point ${label}: silent below ${K(point)}, said at it`,
+      silent(under.r) && over.text === presentText(point, point), under.r.out + over.r.out + over.r.err);
+  };
+  pointCase('single', 'main-context: 30k', 30000);
+  pointCase('pair', 'main-context: 30k / 40k', 40000);
+  pointCase('underscored', 'main-context: 100_000', 100000);
+  for (const [label, value] of [['words', 'lots'], ['descending', '40k / 30k'], ['triple', '10k / 20k / 30k'], ['zero', '0'],
+    ['empty', ''], ['half', '30k /']]) {
+    const text = `main-context: ${value}\n`;
+    check(`main-context ${label}: the default applies and the line is reported`,
+      common.readMainPoint(text) === DEFAULT_MAIN && common.invalidNumberLines(text).length === 1,
+      `${common.readMainPoint(text)} ${JSON.stringify(common.invalidNumberLines(text))}`);
+  }
+  pointCase('invalid', 'main-context: 40k / 30k', DEFAULT_MAIN);
+  const indented = path.join(W, 'point-indented');
+  writeContract(indented, '# Project contract\n  main-context: 10k\n');
+  x = session([human(1), assistant(100000)], indented)();
+  check('main-context not at line start is ignored', silent(x.r), x.r.out || x.r.err);
+
+  // A compaction resets the notice; a subagent call leaves it alone. Uses the shared session.
+  writeTranscript(main, [JSON.stringify(human(1)), assistant(DEFAULT_MAIN)]);
+  let r = run('context-budget.js', base);
+  check('main shared session is told', isPresent(ctx(parse(r.out))), r.out || r.err);
+  writeTranscript(path.join(W, 'proj', SID, 'subagents', 'agent-mainside.jsonl'), [entry(usage(DEFAULT_BUDGET), true)]);
+  r = run('context-budget.js', Object.assign({}, base, { agent_id: 'mainside' }));
+  const after = run('context-budget.js', base);
+  check('main a subagent call leaves the main notice state', /^Context budget:/.test(ctx(parse(r.out))) && silent(after), r.out + after.out);
+  run('session-start.js', { session_id: SID, source: 'compact', cwd: plainDir, hook_event_name: 'SessionStart' });
+  const st = readJson(path.join(STATE, `main-${SID}.json`));
+  check('compact resets level, no cache field', st && st.level === -1 && !('cacheNotice' in st), JSON.stringify(st));
+  const cached = usage(20000);
+  cached.cache_creation = { ephemeral_5m_input_tokens: 3000, ephemeral_1h_input_tokens: 0 };
+  x = session([entry(cached)])();
+  check('5-minute cache write: no notice', silent(x.r), x.r.out || x.r.err);
+  writeTranscript(main, [JSON.stringify(human(1)), assistant(DEFAULT_MAIN + 10000)]);
+  r = run('context-budget.js', base);
+  check('main after a compaction the point is said again', ctx(parse(r.out)) === presentText(DEFAULT_MAIN + 10000), r.out || r.err);
+  check('main point defaults to 200k', DEFAULT_MAIN === 200000 && at === '200k', String(DEFAULT_MAIN));
+}
+
+function subagentTests(SID, sub) {
+  const file = (id) => path.join(W, 'proj', SID, 'subagents', `agent-${id}.jsonl`);
+  const at = (id, tokens, cwd = plainDir, model) => {
+    writeTranscript(file(id), [JSON.stringify({ type: 'assistant', isSidechain: true,
+      message: { role: 'assistant', model, usage: usage(tokens) } })]);
+    const r = run('context-budget.js', Object.assign({}, sub, { agent_id: id, cwd }));
+    const j = parse(r.out);
+    return { r, j, text: ctx(j) };
+  };
+  const notice = (tokens, budget) => `Context budget: ~${K(tokens)} tokens, past the ~${K(budget)} backstop. Estimate what is left: ` +
+    'up to about 15 turns, finish it; more, close the coherent piece you are in and return `Status: partial` with the rest ' +
+    '(helio-protocol, Budget).';
+
+  check('subagent backstop defaults to 200k, repeated every 50k', DEFAULT_BUDGET === 200000 && BUDGET_REPEAT_STEP === 50000,
+    `${DEFAULT_BUDGET} ${BUDGET_REPEAT_STEP}`);
+  let x = at('abc', DEFAULT_BUDGET - 1000);
+  check('subagent below the backstop: silent, no earlier warning', silent(x.r), x.r.out || x.r.err);
+  x = at('abc', DEFAULT_BUDGET);
+  check('subagent at the backstop: the exact notice, for the model only',
+    x.text === notice(DEFAULT_BUDGET, DEFAULT_BUDGET) && !x.j.systemMessage, x.r.out || x.r.err);
+  x = at('abc', DEFAULT_BUDGET + BUDGET_REPEAT_STEP - 1000);
+  check('subagent no repeat within the first step', silent(x.r), x.r.out || x.r.err);
+  for (const step of [1, 2]) {
+    const tokens = DEFAULT_BUDGET + step * BUDGET_REPEAT_STEP;
+    x = at('abc', tokens);
+    check(`subagent repeats ${step} step(s) past the backstop: close and return partial`, isClosingNotice(x.text, tokens, DEFAULT_BUDGET), x.r.out || x.r.err);
+    x = at('abc', tokens + 10000);
+    check(`subagent no further repeat inside step ${step}`, silent(x.r), x.r.out || x.r.err);
+  }
+  x = at('jump', DEFAULT_BUDGET + 6 * BUDGET_REPEAT_STEP);
+  const next = at('jump', DEFAULT_BUDGET + 6 * BUDGET_REPEAT_STEP + 1000);
+  check('subagent that jumps several steps is told once', /^Context budget:/.test(x.text) && silent(next.r), x.r.out + next.r.out);
+
+  x = at('def', 49000, notesDir);
+  check('subagent below a contract backstop: silent', silent(x.r), x.r.out || x.r.err);
+  x = at('def', 55000, notesDir);
+  check('subagent with a contract override of the backstop', x.text === notice(55000, 50000), x.text);
+  x = at('def', 99000, notesDir);
+  const step = at('def', 100000, notesDir);
+  check('subagent override repeats by 50k from its own backstop', silent(x.r) && isClosingNotice(step.text, 100000, 50000), step.text);
+  x = at('sub', 55000, deepDir);
+  check('contract found from a subdirectory cwd (context-budget)', x.text === notice(55000, 50000), x.text);
+
+  const modelDir = path.join(W, 'permodel');
+  writeContract(modelDir, '# Project contract\ncontext-budget: opus 150k, sonnet 60k, 40k\n');
+  for (const [id, model, budget] of [['opus', 'claude-opus-4-5', 150000], ['sonnet', 'claude-sonnet-4-5', 60000],
+    ['haiku', 'claude-haiku-4-5', 40000]]) {
+    const under = at(`pm-${id}`, budget - 1000, modelDir, model);
+    x = at(`pm-${id}`, budget + 1000, modelDir, model);
+    check(`per-model backstop: ${model} gets ${K(budget)}`, silent(under.r) && x.text === notice(budget + 1000, budget),
+      under.r.out + x.text);
+  }
+  check('per-model budget without a bare value: other models get the default',
+    common.readBudget('context-budget: opus 150k\n', 'claude-sonnet-4-5') === DEFAULT_BUDGET &&
+    common.readBudget('context-budget: opus 150k\n', 'claude-opus-4-5') === 150000 &&
+    common.readBudget('context-budget: opus 150k\n') === DEFAULT_BUDGET, 'readBudget');
+  check('per-model budget: an invalid item voids the whole line',
+    common.readBudget('context-budget: opus 150k, sonnet lots\n', 'claude-opus-4-5') === DEFAULT_BUDGET &&
+    common.readBudget('context-budget: 50k, 60k\n') === DEFAULT_BUDGET &&
+    common.invalidNumberLines('context-budget: opus 150k, sonnet lots\n').length === 1, 'readBudget');
+  check('describeBudget states the per-model budgets',
+    common.describeBudget('context-budget: opus 150k, sonnet 100k\n') === `150k for opus, 100k for sonnet, ${K(DEFAULT_BUDGET)} otherwise`,
+    common.describeBudget('context-budget: opus 150k, sonnet 100k\n'));
+  const indentDir = path.join(W, 'indented');
+  writeContract(indentDir, '# Project contract\n  context-budget: 50k\n');
+  x = at('ghi', 100000, indentDir);
+  check('override not at line start ignored (default backstop)', silent(x.r), x.r.out || x.r.err);
+}
+
+function returnFormatTests(SID, main) {
+  const good = common.RETURN_FIELDS.map((f) => `${f}: none`).join('\n');
+  const bad = 'Status: done\nResult: ok';
+  const lines = (n) => good + '\n' + Array.from({ length: n - common.RETURN_FIELDS.length }, (_, i) => `note ${i}`).join('\n');
+  const chars = (n) => good + 'x'.repeat(n - good.length);
+  const base = { session_id: SID, transcript_path: main, cwd: plainDir, agent_type: 'heliotrop:implementer' };
+  const handback = (agent_id, message, extra, extraEnv) => run('return-format.js', Object.assign({}, base, {
+    hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', agent_id, tool_input: { message },
+  }, extra), extraEnv);
+  const denial = (r) => {
+    const out = cleanJson(r)?.hookSpecificOutput;
+    return out?.hookEventName === 'PreToolUse' && out.permissionDecision === 'deny' && !('updatedInput' in out)
+      ? out.permissionDecisionReason : '';
+  };
+
+  check('return limits: target 12 / 1200, rejected above 16 / 1800',
+    [RETURN_MAX_LINES, RETURN_MAX_CHARS, RETURN_REJECT_LINES, RETURN_REJECT_CHARS].join() === '12,1200,16,1800', 'constants');
+  let r = handback('h-good', good);
+  check('handback: valid the first time passes', silent(r), r.out || r.err);
+  r = handback('h-fix', bad);
+  check('handback: a malformed report is denied with the reason',
+    denial(r).startsWith('Return format (helio-protocol, Return): ') && /missing fields: Versions/.test(denial(r)), r.out || r.err);
+  r = handback('h-fix', good);
+  check('handback: the corrected report passes', silent(r), r.out || r.err);
+  const first = handback('h-twice', bad);
+  r = handback('h-twice', bad);
+  check('handback: denied once only, the second malformed report passes', denial(first) !== '' && silent(r), first.out + r.out);
+  r = handback('h-other', bad);
+  check('handback: each agent has its own correction', denial(r) !== '', r.out || r.err);
+  for (const [label, body] of [['13 lines', lines(13)], ['16 lines', lines(16)], ['1201 characters', chars(1201)],
+    ['1800 characters', chars(1800)], ['a fenced valid report', '```\n' + good + '\n```']]) {
+    r = handback(`h-pass-${label.replace(/ /g, '-')}`, body);
+    check(`handback: ${label} passes`, silent(r), r.out || r.err);
+  }
+  r = handback('h-17', lines(17));
+  check('handback: 17 lines are denied', /17 lines \(target 12, rejected above 16\)/.test(denial(r)), r.out || r.err);
+  r = handback('h-1801', chars(1801));
+  check('handback: 1801 characters are denied', /1801 characters \(target 1200, rejected above 1800\)/.test(denial(r)), r.out || r.err);
+  for (const field of common.RETURN_FIELDS) {
+    r = handback(`h-miss-${field.replace(/ /g, '-')}`, good.split('\n').filter((l) => !l.startsWith(`${field}:`)).join('\n'));
+    check(`handback: a report without ${field} is denied`, denial(r).includes(`missing fields: ${field} (`), r.out || r.err);
+  }
+  for (const [label, extra] of [
+    ['a non-engine agent', { agent_type: 'general-purpose' }],
+    ['another plugin\'s agent', { agent_type: 'other:implementer' }],
+    ['missing agent_type', { agent_type: undefined }],
+    ['missing agent_id', { agent_id: undefined }],
+    ['another tool', { tool_name: 'Write' }],
+    ['no message', { tool_input: {} }],
+    ['no contract', { cwd: bareDir }],
+  ]) {
+    r = handback('h-skip', bad, extra);
+    check(`handback: passes with ${label}`, silent(r), r.out || r.err);
+  }
+  const blocked = path.join(ROOT, 'blocked-tmp');
+  fs.mkdirSync(blocked);
+  fs.writeFileSync(path.join(blocked, 'heliotrop-context-budget'), 'a file, not a directory');
+  r = handback('h-nostate', bad, {}, { TEMP: blocked, TMP: blocked, TMPDIR: blocked });
+  check('handback: passes when the correction cannot be recorded (no endless denial)', silent(r), r.out || r.err);
+
+  r = handback('h-reason', bad);
+  check('handback: the denial says the report was not delivered and to call the tool again',
+    /not delivered/i.test(denial(r)) && denial(r).includes('SubagentHandback'), denial(r) || r.out || r.err);
+  check('handback: the correction does not send narration into the Details document',
+    !/move file lists/.test(denial(r)) && /leave out[^;.]*(;|,)?[^;]*process narration/i.test(denial(r)), denial(r));
+  for (const [label, body] of [['an empty', ''], ['a blank', ' \n ']]) {
+    r = handback(`h-void-${label.slice(-5)}`, body);
+    check(`handback: ${label} report is denied`, denial(r) !== '', r.out || r.err);
+  }
+
+  // SubagentStop: judged only when the report was not handed back.
+  const agentFile = (id) => path.join(W, 'proj', SID, 'subagents', `agent-${id}.jsonl`);
+  const said = (...content) => JSON.stringify({ type: 'assistant', message: { role: 'assistant', content } });
+  const text = (t) => ({ type: 'text', text: t });
+  const call = { type: 'tool_use', id: 't', name: 'SubagentHandback', input: { message: good } };
+  const stop = (agent_id, extra) => run('return-format.js', Object.assign({}, base, {
+    hook_event_name: 'SubagentStop', agent_id, stop_hook_active: false, last_assistant_message: bad,
+  }, extra));
+  const blockedBy = (r) => (cleanJson(r)?.decision === 'block' ? cleanJson(r).reason : '');
+
+  writeTranscript(agentFile('s-hb'), [said(call), said(text('Done, report delivered.'))]);
+  r = stop('s-hb', { last_assistant_message: 'Done, report delivered.' });
+  check('stop: nothing when a handback exists, whatever the last text', silent(r), r.out || r.err);
+  r = stop('s-hb', { last_assistant_message: undefined, agent_transcript_path: agentFile('s-hb') });
+  check('stop: handback found through agent_transcript_path', silent(r), r.out || r.err);
+  writeTranscript(agentFile('s-none'), [said(text(bad))]);
+  r = stop('s-none');
+  check('stop: without a handback the last text is judged', /missing fields: Versions/.test(blockedBy(r)), r.out || r.err);
+  r = stop('s-none', { last_assistant_message: undefined });
+  check('stop: reads the return from the agent transcript', blockedBy(r) !== '', r.out || r.err);
+  r = stop('s-none', { last_assistant_message: lines(17) });
+  check('stop: an overlong return is sent back', /lines \(target/.test(blockedBy(r)), r.out || r.err);
+  r = stop('s-none', { last_assistant_message: lines(16) });
+  check('stop: 16 lines pass', silent(r), r.out || r.err);
+  r = stop('s-none', { last_assistant_message: good });
+  check('stop: a return in the skeleton passes', silent(r), r.out || r.err);
+  r = stop('s-none', { stop_hook_active: true });
+  check('stop: the second stop passes', silent(r), r.out || r.err);
+  for (const [label, value] of [['an empty', ''], ['a blank', ' \n\n ']]) {
+    r = stop('s-none', { last_assistant_message: value });
+    check(`stop: ${label} last message is ignored`, silent(r), r.out || r.err);
+  }
+  writeTranscript(agentFile('s-empty'), [said(text('  '))]);
+  r = stop('s-empty', { last_assistant_message: undefined });
+  check('stop: a transcript with only empty text is ignored', silent(r), r.out || r.err);
+  // A handback that did not reach the caller does not silence the check.
+  const result = (failure) => {
+    const body = failure === 'error' ? { content: 'denied', is_error: true } : { content: [{ type: 'text',
+      text: JSON.stringify({ success: failure !== 'success false', message: 'x' }) }] };
+    return JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', ...body }] },
+      toolUseResult: failure === 'error' ? 'Error: denied' : { success: failure !== 'success false', message: 'x' } });
+  };
+  for (const failure of ['error', 'success false']) {
+    let id;
+    for (const [label, last] of [['malformed plain text', bad], ['a well-formed plain text', good]]) {
+      id = `s-undelivered-${failure.replace(' ', '-')}-${last === good ? 'good' : 'bad'}`;
+      writeTranscript(agentFile(id), [said(call), result(failure), said(text(last))]);
+      r = stop(id, { last_assistant_message: last });
+      check(`stop: after a handback refused with ${failure}, ${label} is not lost`, blockedBy(r) !== '', r.out || r.err);
+    }
+    r = stop(id, { last_assistant_message: good });
+    check(`stop: a handback refused with ${failure} is sent back once per agent`, silent(r), r.out || r.err);
+    r = stop(id, { last_assistant_message: bad, stop_hook_active: true });
+    check(`stop: after a handback refused with ${failure}, the second stop passes`, silent(r), r.out || r.err);
+    writeTranscript(agentFile(id), [said(call), result(failure), said(call), result('none'), said(text('Delivered.'))]);
+    r = stop(id, { last_assistant_message: 'Delivered.' });
+    check(`stop: refused with ${failure} and then delivered: nothing`, silent(r), r.out || r.err);
+  }
+  r = stop('s-none', { agent_type: 'general-purpose' });
+  check('stop: a non-engine agent is not checked', silent(r), r.out || r.err);
+  r = stop('s-none', { cwd: bareDir });
+  check('stop: no contract, silent', silent(r), r.out || r.err);
+}
+
+function agentModelTests(SID) {
+  const amDir = path.join(W, 'agentmodel');
+  writeContract(amDir, '# Project contract\nagent-model: researcher sonnet, verifier Sonnet, default opus # note\n');
+  const amOne = path.join(W, 'agentmodel-one');
+  writeContract(amOne, '# Project contract\nagent-model: researcher haiku\n');
+  const amBad = path.join(W, 'agentmodel-bad');
+  writeContract(amBad, '# Project contract\nagent-model: researcher sonnet, nosuchagent opus\n');
+  const amNone = path.join(W, 'agentmodel-none');
+  writeContract(amNone, '# Project contract\ncontext-budget: 50k\n');
+  const call = (cwd, input) => run('agent-model.js', { session_id: SID, cwd, hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: input });
+  const brief = { subagent_type: 'heliotrop:researcher', description: 'd', prompt: 'p' };
+  const denied = (cwd, type, model) => {
+    const r = call(cwd, { ...brief, subagent_type: `heliotrop:${type}` });
+    const out = cleanJson(r)?.hookSpecificOutput;
+    check(`agent-model: ${type} without a model is denied, naming ${model}, input untouched`,
+      out?.hookEventName === 'PreToolUse' && out.permissionDecision === 'deny' && !('updatedInput' in out) &&
+      out.permissionDecisionReason.includes(`\`model: ${model}\``) && out.permissionDecisionReason.includes(`heliotrop:${type}`),
+      r.out || r.err);
+  };
+  denied(amDir, 'researcher', 'sonnet');
+  denied(amDir, 'verifier', 'sonnet');
+  denied(amDir, 'reviewer', 'opus');
+  denied(amOne, 'researcher', 'haiku');
+  for (const [label, cwd, input] of [
+    ['an explicit model, even another one', amDir, { ...brief, model: 'haiku' }],
+    ['the named model', amDir, { ...brief, model: 'sonnet' }],
+    ['a non-engine agent', amDir, { ...brief, subagent_type: 'general-purpose' }],
+    ['an agent the contract does not cover', amOne, { ...brief, subagent_type: 'heliotrop:reviewer' }],
+    ['no override', amNone, brief],
+    ['no contract', bareDir, brief],
+    ['a malformed line', amBad, brief],
+  ]) {
+    const r = call(cwd, input);
+    check(`agent-model: passes with ${label}`, silent(r), r.out || r.err);
+  }
+  let r = run('agent-model.js', { cwd: amDir, tool_name: 'Agent' });
+  check('agent-model: input without tool_input is silent', silent(r), r.out || r.err);
+
+  const start = (cwd, source = 'startup') => ctx(cleanJson(run('session-start.js',
+    { session_id: 'am', source, cwd, hook_event_name: 'SessionStart' })));
+  const lineOf = (list) => `Agent models here (contract \`agent-model:\`), pass \`model\` in every engine agent call: ${list}.`;
+  const lastLine = (s) => s.trimEnd().split('\n').pop();
+  const listed = lineOf('doc-writer opus, implementer opus, researcher sonnet, reviewer opus, test-writer opus, verifier sonnet');
+  let out = start(amDir);
+  check('session start lists the effective model of every engine agent, last', lastLine(out) === listed, lastLine(out));
+  out = start(amDir, 'compact');
+  check('session start lists the models again after a compaction', lastLine(out) === listed, lastLine(out));
+  out = start(amOne);
+  check('session start fills agents the contract does not cover from their own defaults',
+    lastLine(out) === lineOf('doc-writer sonnet, implementer sonnet, researcher haiku, reviewer opus, test-writer sonnet, verifier sonnet'),
+    lastLine(out));
+  for (const [label, cwd] of [['without an override', amNone], ['with a malformed line', amBad]]) {
+    out = start(cwd);
+    check(`session start has no model list ${label}`, out !== '' && !out.includes('Agent models here'), lastLine(out));
+  }
+  check('session start warns about a malformed agent-model line', /Contract line ignored.*agent-model:/.test(start(amBad)), 'warning');
+  check('real rules with a model list stay within 8000 characters', start(amDir).length <= 8000, String(start(amDir).length));
+
+  for (const [i, value] of ['claude-opus-5-6', 'inherit', 'opuss'].entries()) {
+    const dir = path.join(W, `agentmodel-unusable-${i}`);
+    writeContract(dir, `# Project contract\nagent-model: default ${value}\n`);
+    r = call(dir, brief);
+    check(`agent-model: ${value} never denies a call`, silent(r), r.out || r.err);
+    out = start(dir);
+    check(`session start does not tell the orchestrator to pass ${value}`,
+      out !== '' && !new RegExp(`Agent models here[^\\n]*${value}`).test(out), lastLine(out));
+    check(`session start warns that ${value} is ignored`,
+      out.includes(`Contract \`agent-model:\` value ignored, the agent's own default applies: ${value}`), out.slice(-250));
+  }
+  const mixed = path.join(W, 'agentmodel-mixed');
+  writeContract(mixed, '# Project contract\nagent-model: researcher opuss, default fable\n');
+  r = call(mixed, brief);
+  check('agent-model: an unusable value for one agent never denies that agent', silent(r), r.out || r.err);
+  denied(mixed, 'reviewer', 'fable');
+
+  const agents = path.join(path.dirname(HOOKS), 'agents');
+  const defaults = Object.fromEntries(common.ENGINE_AGENTS.map((n) =>
+    [n, /^model: (\S+)$/m.exec(fs.readFileSync(path.join(agents, `${n}.md`), 'utf8'))?.[1]]));
+  check('agent defaults are sonnet or opus; researcher and verifier are sonnet',
+    Object.values(defaults).every((m) => m === 'sonnet' || m === 'opus') && defaults.researcher === 'sonnet' &&
+    defaults.verifier === 'sonnet', JSON.stringify(defaults));
+
+  const registered = (readJson(path.join(HOOKS, 'hooks.json'))?.hooks?.PreToolUse || []);
+  for (const [tool, script] of [['Agent', 'agent-model.js'], ['SubagentHandback', 'return-format.js']]) {
+    check(`hooks.json runs ${script} before ${tool}`, registered.some((g) => g.matcher.split('|').includes(tool) &&
+      g.hooks.some((h) => h.args?.[0]?.endsWith(`/${script}`))), JSON.stringify(registered));
+  }
+}
+
+function archiveTests() {
+  const project = path.join(W, 'archived-project');
+  writeContract(project, '# Project contract\n');
+  const transcript = path.join(W, 'archive-src', 'proj', 's.jsonl');
+  writeTranscript(transcript, [entry(usage(100))]);
+  const put = (file, days) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'x');
+    const t = (Date.now() - days * DAY) / 1000;
+    fs.utimesSync(file, t, t);
+    return file;
+  };
+  const link = (target, at, type) => {
+    try { fs.symlinkSync(target, at, type); return true; } catch (e) { return false; }
+  };
+  const home = path.join(ROOT, 'prune-home');
+  check('archive tests stay inside the temporary root', !path.relative(ROOT, home).startsWith('..') && !path.relative(ROOT, HOME).startsWith('..'), home);
+  const claude = path.join(home, '.claude');
+  const archive = path.join(claude, 'heliotrop-archive');
+  const archiveRun = (extraEnv, cwd = project, userHome = home) => runScript(path.join(HOOKS, 'archive-transcript.js'),
+    { session_id: 's', transcript_path: transcript, cwd }, [], { HOME: userHome, USERPROFILE: userHome, ...extraEnv });
+
+  const gone = [put(path.join(archive, 'proj', '00000001-aaaa-bbbb-cccc-000000000000.jsonl'), 31), put(path.join(archive, 'proj', 'sid', 'subagents', 'agent-a.jsonl'), 32),
+    put(path.join(archive, 'proj', 'sid', 'subagents', 'agent-a.meta.json'), 90)];
+  const kept = [
+    put(path.join(archive, 'proj', '00000002-aaaa-bbbb-cccc-000000000000.jsonl'), 28),
+    put(path.join(archive, 'analysis', 'results.jsonl'), 90),
+    put(path.join(archive, 'proj', '00000006-aaaa-bbbb-cccc-000000000000.jsonl'), 0.1),
+    put(path.join(archive, 'proj', 'sid', 'subagents', 'agent-b.jsonl'), 28),
+    put(path.join(archive, 'proj', 'sid', 'subagents', 'agent-b.meta.json'), 90),
+    put(path.join(archive, 'proj', 'sid', 'subagents', 'agent-lone.meta.json'), 90),
+    put(path.join(archive, 'proj', 'old.txt'), 90),
+    put(path.join(claude, 'stack-archive', 'proj', 'old.jsonl'), 90),
+    put(path.join(claude, 'projects', 'proj', 'old.jsonl'), 90),
+    put(path.join(home, 'outside', '00000003-aaaa-bbbb-cccc-000000000000.jsonl'), 90),
+    put(path.join(home, 'outside-file.jsonl'), 90),
+  ];
+  const linkedDir = link(path.join(home, 'outside'), path.join(archive, 'linked'), 'junction');
+  const linkedFile = link(path.join(home, 'outside-file.jsonl'), path.join(archive, 'proj', 'agent-linked.jsonl'), 'file');
+
+  let r = archiveRun();
+  check('prune: the first run after an upgrade deletes nothing', silent(r) && gone.every((f) => fs.existsSync(f)),
+    r.err || gone.filter((f) => !fs.existsSync(f)));
+  r = archiveRun(later(25 * 60 * MINUTE), bareDir);
+  check('prune: without a contract nothing is deleted', silent(r) && gone.every((f) => fs.existsSync(f)), r.err);
+  r = archiveRun(later(25 * 60 * MINUTE));
+  check('prune: a day later the old transcripts and their .meta.json are deleted, at any depth', silent(r) && gone.every((f) => !fs.existsSync(f)),
+    r.err || gone.filter((f) => fs.existsSync(f)));
+  check('prune: newer files, other files and everything outside the archive stay', kept.every((f) => fs.existsSync(f)),
+    kept.filter((f) => !fs.existsSync(f)));
+  check('prune: the current transcript is still copied', fs.existsSync(path.join(archive, 'proj', 's.jsonl')), archive);
+  check(`prune: a linked directory is neither followed nor removed${linkedDir ? '' : ' (not tested: no link rights)'}`,
+    !linkedDir || (fs.lstatSync(path.join(archive, 'linked'), { throwIfNoEntry: false }) && fs.existsSync(path.join(home, 'outside', '00000003-aaaa-bbbb-cccc-000000000000.jsonl'))), archive);
+  check(`prune: a linked file stays${linkedFile ? '' : ' (not tested: no link rights)'}`,
+    !linkedFile || !!fs.lstatSync(path.join(archive, 'proj', 'agent-linked.jsonl'), { throwIfNoEntry: false }), archive);
+
+  const second = put(path.join(archive, 'proj', '00000004-aaaa-bbbb-cccc-000000000000.jsonl'), 40);
+  r = archiveRun(later(23 * 60 * MINUTE));
+  check('prune: at most once a day', silent(r) && fs.existsSync(second), r.err);
+  r = archiveRun(later(25 * 60 * MINUTE));
+  check('prune: runs again after a day', silent(r) && !fs.existsSync(second), r.err);
+
+  const old = put(path.join(W, 'archive-src', 'proj', 'old-session.jsonl'), 45);
+  r = runScript(path.join(HOOKS, 'archive-transcript.js'), { session_id: 'old-session', transcript_path: old, cwd: project }, [],
+    { HOME: home, USERPROFILE: home });
+  check('prune: a transcript already past the age is not copied back', silent(r) && !fs.existsSync(path.join(archive, 'proj', 'old-session.jsonl')), r.err);
+
+  // Deleting is final: a clock or a mark that cannot be right deletes nothing.
+  const scene = (name, days) => {
+    const userHome = path.join(ROOT, name);
+    const root = path.join(userHome, '.claude', 'heliotrop-archive');
+    const f = put(path.join(root, 'proj', '00000005-aaaa-bbbb-cccc-000000000000.jsonl'), days);
+    put(path.join(root, 'proj', '00000006-aaaa-bbbb-cccc-000000000000.jsonl'), 0.1);
+    const mark = (offsetDays) => {
+      const at = path.join(root, '.last-prune');
+      put(at, -offsetDays);
+    };
+    return { f, mark, go: (extraEnv) => archiveRun(extraEnv, project, userHome) };
+  };
+  for (const ahead of [60, 400]) {
+    const x = scene(`prune-ahead-${ahead}`, 2);
+    x.go();
+    r = x.go(later(ahead * DAY));
+    check(`prune: a clock ${ahead} days ahead does not empty the archive`, silent(r) && fs.existsSync(x.f), r.err || x.f);
+  }
+  for (const [label, offset] of [['dated a year ahead', 365], ['60 days old', -60]]) {
+    const x = scene(`prune-mark-${offset}`, 90);
+    x.mark(offset);
+    r = x.go();
+    check(`prune: with a mark ${label} nothing is deleted`, silent(r) && fs.existsSync(x.f), r.err || x.f);
+    r = x.go(later(25 * 60 * MINUTE));
+    check(`prune: after a mark ${label}, pruning resumes the next day`, silent(r) && !fs.existsSync(x.f), r.err || x.f);
+  }
+
+  // A clock that stays ahead, with a transcript of another session dated by it: each run takes the oldest two days only.
+  const userHomeOf = (name) => path.join(ROOT, name);
+  const rootOf = (name) => path.join(userHomeOf(name), '.claude', 'heliotrop-archive');
+  const uuid = (n) => `${String(n).padStart(8, '0')}-aaaa-bbbb-cccc-000000000000.jsonl`;
+  const AHEAD = 60;
+  const dueUnder = (name) => put(path.join(rootOf(name), '.last-prune'), -(AHEAD - 25 / 24)); // a day old by that clock
+  const ages = [12, 11, 9, 8, 6, 5, 3];
+  const files = ages.map((days) => put(path.join(rootOf('prune-steady'), 'proj', uuid(days)), days));
+  const dated = put(path.join(rootOf('prune-steady'), 'proj', uuid(99)), -AHEAD);
+  for (const [run_, left] of [[1, 5], [2, 3], [3, 1]]) {
+    dueUnder('prune-steady');
+    r = archiveRun(later(AHEAD * DAY), project, userHomeOf('prune-steady'));
+    const remaining = ages.filter((days, i) => fs.existsSync(files[i]));
+    check(`prune: clock still ahead, run ${run_} takes only the oldest two days`,
+      silent(r) && remaining.join() === ages.slice(-left).join() && fs.existsSync(dated), r.err || remaining.join());
+  }
+  const real = put(path.join(rootOf('prune-current'), 'proj', uuid(1)), 5);
+  const src = path.join(W, 'archive-ahead', 'proj', uuid(7)); // a name pruning would take, were it not the live one
+  writeTranscript(src, [entry(usage(100))]);
+  const future = (Date.now() + AHEAD * DAY) / 1000;
+  fs.utimesSync(src, future, future);
+  dueUnder('prune-current');
+  r = runScript(path.join(HOOKS, 'archive-transcript.js'), { session_id: path.basename(src, '.jsonl'), transcript_path: src, cwd: project }, [],
+    { HOME: userHomeOf('prune-current'), USERPROFILE: userHomeOf('prune-current'), ...later(AHEAD * DAY) });
+  check('prune: a clock ahead with only the current transcript dated by it deletes nothing',
+    silent(r) && fs.existsSync(real), r.err || real);
+
+  // The same with a session id that is not the transcript's file name.
+  const unlike = put(path.join(rootOf('prune-unlike'), 'proj', uuid(1)), 5);
+  dueUnder('prune-unlike');
+  r = runScript(path.join(HOOKS, 'archive-transcript.js'), { session_id: 'another-id', transcript_path: src, cwd: project }, [],
+    { HOME: userHomeOf('prune-unlike'), USERPROFILE: userHomeOf('prune-unlike'), ...later(AHEAD * DAY) });
+  check('prune: the live transcript is left out also when the session id differs from its file name',
+    silent(r) && fs.existsSync(unlike), r.err || unlike);
+
+  // Another session copies a transcript anew between the listing and the deletion: a preload does so right after the
+  // first look at the file.
+  const refresh = path.join(ROOT, 'refresh.js');
+  fs.writeFileSync(refresh, "const fs = require('fs'); const lstat = fs.lstatSync; let done = false;\n"
+    + 'fs.lstatSync = (file, ...rest) => { const s = lstat(file, ...rest);\n'
+    + '  if (!done && file === process.env.REFRESH_FILE) { done = true; const t = new Date(); fs.utimesSync(file, t, t); }\n'
+    + '  return s; };\n');
+  const renewed = put(path.join(rootOf('prune-renewed'), 'proj', uuid(1)), 31);
+  put(path.join(rootOf('prune-renewed'), 'proj', uuid(2)), 0.1);
+  put(path.join(rootOf('prune-renewed'), '.last-prune'), 2);
+  r = archiveRun({ NODE_OPTIONS: `--require "${refresh.split(path.sep).join('/')}"`, REFRESH_FILE: renewed }, project,
+    userHomeOf('prune-renewed'));
+  check('prune: a transcript copied anew since the listing stays',
+    silent(r) && fs.existsSync(renewed) && Date.now() - fs.statSync(renewed).mtimeMs < DAY, r.err || renewed);
+
+  // Without a recent transcript of another session nothing is old.
+  for (const [label, name, parts] of [
+    ['only the current session', 'prune-alone', [['s', 'subagents', 'agent-x.jsonl'], ['s', 'subagents', 'agent-y.jsonl']]],
+    ['one other old session', 'prune-single', [[uuid(2)]]],
+  ]) {
+    const old = parts.map((p, i) => put(path.join(rootOf(name), 'proj', ...p), 90 - i * 40));
+    put(path.join(rootOf(name), '.last-prune'), 2);
+    r = archiveRun({}, project, userHomeOf(name));
+    check(`prune: ${label} deletes nothing`, silent(r) && old.every((f) => fs.existsSync(f)), r.err || old);
+  }
+
+  // A home directory that is empty or relative: nothing is written or deleted, and the hook does not fail.
+  const oddCwd = path.join(ROOT, 'odd-home-cwd');
+  fs.mkdirSync(oddCwd);
+  for (const [label, value] of [['a relative', 'rel-home'], ['an empty', '']]) {
+    r = runScript(path.join(HOOKS, 'archive-transcript.js'), { session_id: 's', transcript_path: transcript, cwd: project }, [],
+      { HOME: value, USERPROFILE: value }, oddCwd);
+    check(`archive: ${label} home directory is silent and writes nothing`, silent(r) && fs.readdirSync(oddCwd).length === 0,
+      `code=${r.code} ${r.err.slice(0, 120)} ${fs.readdirSync(oddCwd)}`);
+  }
+
+  const fileHome = path.join(ROOT, 'prune-home-file');
+  put(path.join(fileHome, '.claude', 'heliotrop-archive'), 90);
+  r = archiveRun({}, project, fileHome);
+  check('prune: an archive path that is a file stays silent and is kept', silent(r) && fs.existsSync(path.join(fileHome, '.claude', 'heliotrop-archive')), r.out + r.err);
 }
 
 let crashed = null;

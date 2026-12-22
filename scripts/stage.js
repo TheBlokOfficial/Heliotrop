@@ -14,7 +14,7 @@ const marketplace = '.agents/plugins/marketplace.json';
 const skills = ['helio-start', 'helio-end', 'helio-init', 'helio-protocol', 'helio-write-doc'];
 const roles = ['doc-writer', 'implementer', 'researcher', 'reviewer', 'test-writer', 'verifier'];
 const templates = ['adr', 'changelog', 'decisions', 'handover-note', 'spec', 'state'];
-const placeholders = ['contract-path', 'working-path', 'state-dir', 'main-notice', 'main-hard', 'main-remind', 'context-budget'];
+const placeholders = ['contract-path', 'working-path', 'state-dir', 'main-hard', 'context-budget'];
 
 function sources(dir) {
   const files = new Map();
@@ -89,6 +89,11 @@ function validate(files, codex) {
   const events = ['SessionStart', 'Stop', 'SubagentStop', 'PostToolUse',
     ...(codex ? ['PostModelRequest'] : ['PreToolUse'])];
   for (const event of events) assert(hooks[event]?.some(group => group.hooks.length), 'Missing hook: ' + event);
+  if (!codex) {
+    for (const tool of ['Agent', 'SubagentHandback']) {
+      assert(hooks.PreToolUse.some(group => group.matcher.split('|').includes(tool)), 'Missing PreToolUse hook: ' + tool);
+    }
+  }
   for (const group of Object.values(hooks).flat()) {
     for (const hook of group.hooks) {
       const match = codex
@@ -136,10 +141,9 @@ for (const id of skills) {
       'Node with that path as a single quoted argument, using the user’s project directory as the tool workdir. ' +
       'Use the rendered rules and delegation instructions. If setup is missing or inactive, follow the reader’s setup ' +
       'direction and stop. If the reader fails or yields no rules, report the failure before proceeding.\n\n' +
-      'Before planning, read the applicable project instructions, contract and working guidance, then the state ' +
-      'document, handover when present and other required contract pointers. Resolve documents as directed in ' +
-      'Session start step 1 and report missing or ambiguous inputs. Identify the first task and its role before ' +
-      'delegating.\n\n'
+      'Before planning, read the applicable project instructions and the contract, then follow Session start in the ' +
+      'rendered rules, or the project’s own start steps where the contract defines them. Report missing or ambiguous ' +
+      'inputs. Identify the first task and its role before delegating.\n\n'
     : id === 'helio-init'
       ? 'For the survey, spawn a native subagent with `HELIOTROP_ROLE=researcher` on the first line. ' +
         'Even before a contract or startup context exists, include instructions to read `../../roles/researcher.md` ' +

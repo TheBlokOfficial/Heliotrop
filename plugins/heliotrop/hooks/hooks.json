@@ -27,6 +27,12 @@
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/agent-model.js"], "timeout": 10 }
         ]
+      },
+      {
+        "matcher": "SubagentHandback",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/return-format.js"], "timeout": 10 }
+        ]
       }
     ],
     "PostToolUse": [

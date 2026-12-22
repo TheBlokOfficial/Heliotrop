@@ -3,6 +3,66 @@
 <!-- Changes visible to users of the engine, newest version first. Versions before 1.0.0 (the `stack` plugin, 0.1.0 to
 0.8.0) are described in the git log. -->
 
+## 5.2.0 — 2026-12-22
+
+Upgrade: no setup run needed; 4.x and 5.x contracts keep working. A project that keeps `context-budget:` or
+`main-context:` lines keeps its own values; remove them to get the new defaults.
+
+**Archived transcripts older than 30 days are now deleted permanently** from `~/.claude/heliotrop-archive/`, and older
+ones are no longer archived. Deletion is gradual: the first run after the upgrade deletes nothing, then a daily run
+removes at most the oldest two days' worth, with each transcript's `.meta.json`. Age counts from the newest transcript
+of another session, so a wrong clock cannot empty the archive. This applies to Claude Code only; the Codex archive is
+not pruned. Copy anything you want to keep before upgrading.
+
+### Context and unattended work
+
+- The main context has one point, 200k by default, in place of the notice point, hard point and reminders. If you are
+  present (a message or an answer to a question; a question that timed out does not count), the orchestrator says so once and works on. After 30 minutes or more
+  of your silence it finishes the current topic, closes the session and starts nothing further from the queue. In `main-context: <a> / <b>`, `b` counts; a single
+  value also works.
+- Subagents have one backstop, 200k by default, instead of a budget each slice is fitted to. Near the end an agent
+  finishes (up to about 15 turns) or closes the current piece and returns `Status: partial`. The notice repeats every
+  further 50k, and a repeated one means close the piece and return partial.
+
+### Session start and end
+
+- Both are shorter. A full start or end defined by the contract, or a document it points to, replaces the engine's
+  steps; single added steps keep them. The safeguards stay: agents are collected, the next session can start, commits
+  follow the contract and there is a final report.
+- The default is no handover note. One is written only when the next session, starting from the queue and the project's
+  documents alone, would go wrong or repeat work; lasting traps and decisions move to their documents first.
+- A session replaces or removes only the handover note it worked from. Other notes stay and its own goes below them;
+  session start reads them all and the resume phrase selects one. No more copies under `conflicts/`.
+
+### Models and calls
+
+- `researcher` and `verifier` default to `sonnet` instead of `haiku`.
+- With an `agent-model:` line, session start lists each engine agent's model and the orchestrator passes it. A call
+  without a required model is now refused with the model to pass; it is no longer added to the call.
+- An `agent-model:` value the Agent tool cannot take is ignored, reported at session start and never causes a refusal.
+
+### Agents
+
+- A report delivered through the hand-back tool is checked before delivery. It is sent back once, only above 16 lines
+  or 1800 characters or with missing fields; the second attempt passes. The target stays 12 and 1200. Without a
+  hand-back the last text is checked at stop.
+- The brief and the project's rules win over engine conventions; the return format and the backstop stay.
+- Commit, push and branch switching happen only when the brief says so, in a working directory the agent has to itself.
+- New defaults: rules for code comments (no references to decision records or tasks), waiting on a long command without
+  sleeping or polling, and a plain explanation of a bug's cause in the return.
+- Agents run the checks of what they changed while working and the full set once at the end, and their return names what
+  they assumed, did not read or did not test.
+- The orchestrator answers a question without changing anything; it proposes the change the question suggests.
+- A details file is written only when the brief names one or something needed does not fit the return.
+- The orchestrator does a short lookup of known size itself and never prints something of unknown size; when one lookup leads
+  to a second, it delegates.
+
+### Documents and setup
+
+- A declared template is binding. All six default templates carry default rules, ADRs get an index line, with their
+  default rules at the top of the index, and a document entry may have a `change` field.
+- `helio-init` no longer migrates 1.x and 2.x setups. 3.x contracts keep working.
+
 ## 5.1.0 — 2026-12-20
 
 - When Codex omits `SessionStart` context, `helio-start` loads it through the packaged read-only startup helper.

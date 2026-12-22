@@ -1,7 +1,8 @@
-<!-- Default rules for this document (the project's rules in its contract win):
+<!-- Default rules for this document; the project's rules in its contract replace them, limits included.
 - Purpose: the current state of work and the queue of what comes next; other documents link here instead of repeating
   it. A new session starts from the first queue item.
 - When to add: an item when work on it is planned or starts; a queue entry when the next work is known.
+- Change: in place, so that it always describes now; nothing is appended as history.
 - When to remove: an item when it is finished or dropped (the repository history and the decision register keep it);
   no "Done" list.
 - Size limit: 150 lines. Near it, condense or remove finished content; never grow past it. -->

@@ -5,15 +5,15 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-// Defaults; a contract overrides the first three with `context-budget:` (one value or per model) and `main-context:`.
-const DEFAULT_BUDGET = 100000; // subagent budget
-const DEFAULT_MAIN_NOTICE = 160000; // main context: notice point
-const DEFAULT_MAIN_HARD = 200000; // main context: hard point
-const MAIN_REMIND_STEP = 50000; // main context: reminder every further step past the hard point
-const WARN_AT = 0.8; // share of the subagent budget for the first subagent notice
-const REMIND_EVERY = 0.2; // share of the subagent budget between subagent reminders once it is passed
-const RETURN_MAX_LINES = 12; // engine agent's return: hard limit (helio-protocol, Return, states the same numbers)
+// Defaults; a contract overrides the first two with `context-budget:` (one value or per model) and `main-context:`.
+const DEFAULT_BUDGET = 200000; // subagent backstop
+const DEFAULT_MAIN = 200000; // main context point
+const BUDGET_REPEAT_STEP = 50000; // the subagent notice repeats every further step past the backstop
+const USER_SILENT_MS = 30 * 60 * 1000; // a user silent for this long counts as away
+const RETURN_MAX_LINES = 12; // engine agent's return: the target (helio-protocol, Return, states the same numbers)
 const RETURN_MAX_CHARS = 1200;
+const RETURN_REJECT_LINES = 16; // a return is sent back only above these: a small overrun costs less than another turn
+const RETURN_REJECT_CHARS = 1800;
 const RETURN_FIELDS = ['Status', 'Result', 'Versions', 'Deviations', 'Questions', 'Check by hand', 'Details'];
 const ENGINE_AGENTS = ['doc-writer', 'implementer', 'researcher', 'reviewer', 'test-writer', 'verifier'];
 const STATE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -95,7 +95,7 @@ const AGENT_MODEL_LINE = /^agent-model:[ \t]*([^\r\n#]*)/m;
 
 // The parsed `agent-model:` line: { agents: { <name>: model }, default } (`default` '' when absent); null when the line
 // is absent or any item is invalid. Items are comma-separated `<agent> <model>` (an engine agent's short name) or
-// `default <model>` for the engine agents not named; a model is an alias or id the Agent tool accepts, e.g. `sonnet`.
+// `default <model>` for the engine agents not named; the model is any word here, and each host checks it against the names it takes.
 function agentModelValue(contract) {
   const m = String(contract || '').match(AGENT_MODEL_LINE);
   if (!m) return null;
@@ -125,17 +125,25 @@ function readAgentModel(contract, agent) {
   return ENGINE_AGENTS.includes(name) ? v.agents[name] || v.default : '';
 }
 
-// The pair of a `main-context: <notice> / <hard>` line; null when the line is absent or invalid.
-function mainValue(contract) {
-  const m = String(contract || '').match(MAIN_LINE);
-  const parts = m ? m[1].split('/') : [];
-  if (parts.length !== 2) return null;
-  const notice = parseTokens(parts[0]);
-  const hard = parseTokens(parts[1]);
-  return notice > 0 && hard >= notice ? { notice, hard } : null;
+const CALL_MODELS = ['sonnet', 'opus', 'haiku', 'fable']; // the values the Agent tool's `model` accepts
+
+// The contract's model for an engine agent when a call can pass it; '' when there is none or the Agent tool would refuse
+// it (a full id, `inherit`, a typo).
+function readCallModel(contract, agent) {
+  const model = readAgentModel(contract, agent);
+  return CALL_MODELS.includes(model) ? model : '';
 }
 
-// The subagent budget for a model id (e.g. `claude-opus-4-5`): the first `<model> <tokens>` item whose name the id
+// The point of a `main-context: <tokens>` line, or the second value of `<tokens> / <tokens>`; null when the line is
+// absent or invalid. A pair must ascend.
+function mainValue(contract) {
+  const m = String(contract || '').match(MAIN_LINE);
+  const parts = m ? m[1].split('/').map(parseTokens) : [];
+  if (!parts.length || parts.length > 2 || !parts.every((n) => n > 0)) return null;
+  return parts.length === 1 || parts[1] >= parts[0] ? parts[parts.length - 1] : null;
+}
+
+// The subagent backstop for a model id (e.g. `claude-opus-4-5`): the first `<model> <tokens>` item whose name the id
 // contains, else the bare value, else the default. No contract text or an invalid line gives the default.
 function readBudget(contract, model) {
   const v = budgetValue(contract);
@@ -145,7 +153,7 @@ function readBudget(contract, model) {
   return hit ? hit.tokens : v.all > 0 ? v.all : DEFAULT_BUDGET;
 }
 
-// The budget as the orchestrator rules state it: `100k`, or `150k for opus, 100k for sonnet, 100k otherwise`.
+// The backstop as the orchestrator rules state it: `200k`, or `150k for opus, 100k for sonnet, 100k otherwise`.
 function describeBudget(contract) {
   const v = budgetValue(contract);
   if (!v || !v.models.length) return formatK(readBudget(contract));
@@ -153,9 +161,9 @@ function describeBudget(contract) {
     .concat(`${formatK(v.all > 0 ? v.all : DEFAULT_BUDGET)} otherwise`).join(', ');
 }
 
-// `main-context: <notice> / <hard>`; no contract text or no valid pair gives the defaults.
-function readMainPoints(contract) {
-  return mainValue(contract) || { notice: DEFAULT_MAIN_NOTICE, hard: DEFAULT_MAIN_HARD };
+// The main-context point; no contract text or no valid line gives the default.
+function readMainPoint(contract) {
+  return mainValue(contract) || DEFAULT_MAIN;
 }
 
 // Number lines that are present but invalid (their default applies), each as written, trimmed.
@@ -190,19 +198,16 @@ function startup(cwd, pluginRoot, initName) {
     if (!findLegacyDir(cwd)) return null;
     return {
       context: 'Project notes from an earlier engine version found (.claude/project.md); the engine is inactive ' +
-        `until they are migrated with ${initName}.`,
+        `until ${initName} creates a contract.`,
       user: '',
     };
   }
   const file = contractFile(projectDir);
   const contract = readContract(projectDir);
-  const points = readMainPoints(contract);
   const slash = (p) => p.split(path.sep).join('/');
   const values = {
     'context-budget': describeBudget(contract),
-    'main-notice': formatK(points.notice),
-    'main-hard': formatK(points.hard),
-    'main-remind': formatK(MAIN_REMIND_STEP),
+    'main-hard': formatK(readMainPoint(contract)),
     'contract-path': path.join(projectDir, file),
     'state-dir': slash(path.dirname(CONTRACT)),
     'working-path': path.join(pluginRoot, 'core', 'working.md'),
@@ -227,67 +232,85 @@ function startup(cwd, pluginRoot, initName) {
   return { context: rules.trimEnd() + '\n' + (user ? `\n${user}\n` : ''), user };
 }
 
-// Each adapter supplies the latest input measurement and the last level sent in this context.
-function contextNotice(contract, tokens, isAgent, model, sent = -1) {
+// Each adapter supplies the latest input measurement and the last level sent in this context (`sent`).
+// - Subagent levels: 0 at the backstop, then one per BUDGET_REPEAT_STEP.
+// - Main levels: 0 said to a present user, 1 said for an absent user or for both cases. After 1 nothing follows.
+// `silentMs` returns the time since the user's last message, null when unknown. It is called only when a main notice
+// may be due, because finding that message can mean reading the transcript.
+function contextNotice(contract, tokens, isAgent, model, sent = -1, silentMs = () => null) {
   if (!Number.isSafeInteger(tokens) || tokens <= 0) return null;
   const k = formatK;
   if (isAgent) {
     const budget = readBudget(contract, model);
-    if (tokens < budget * WARN_AT) return null;
-    const level = tokens < budget ? 0 : 1 + Math.floor((tokens - budget) / (budget * REMIND_EVERY));
+    if (tokens < budget) return null;
+    const level = Math.floor((tokens - budget) / BUDGET_REPEAT_STEP);
     if (level <= sent) return null;
-    const text = level === 0
-      ? `Context budget: ~${k(tokens)} tokens of the ~${k(budget)} slice budget; plan to finish within it`
-      : level === 1
-        ? `Context budget: ~${k(tokens)} tokens, past the ~${k(budget)} slice budget; wrap up and return ` +
-          '`Status: partial`'
-        : `Context budget: ~${k(tokens)} tokens, far past the ~${k(budget)} slice budget; stop now and return ` +
-          '`Status: partial`';
-    return { level, context: `${text} (helio-protocol, Budget).`, user: '' };
+    if (sent >= 0) return {
+      level,
+      context: `Context budget: ~${k(tokens)} tokens, past the ~${k(budget)} backstop, and the earlier estimate was ` +
+        'missed. Close the coherent piece you are in and return `Status: partial` with the rest, however little seems ' +
+        'left (helio-protocol, Budget).',
+      user: '',
+    };
+    return {
+      level,
+      context: `Context budget: ~${k(tokens)} tokens, past the ~${k(budget)} backstop. Estimate what is left: up to ` +
+        'about 15 turns, finish it; more, close the coherent piece you are in and return `Status: partial` with the ' +
+        'rest (helio-protocol, Budget).',
+      user: '',
+    };
   }
 
-  const { notice, hard } = readMainPoints(contract);
-  if (tokens < notice) return null;
-  const level = tokens < hard ? 0 : 1 + Math.floor((tokens - hard) / MAIN_REMIND_STEP);
-  if (level <= sent) return null;
-  const rules = "; act on it per the orchestrator's `## Core rules`.";
-  if (level === 0) return {
-    level,
-    context: `Main context: ~${k(tokens)} tokens, notice point (~${k(notice)}) reached${rules}`,
-    user: `Main context: ~${k(tokens)} tokens. The context is large; planning the landing.`,
+  const point = readMainPoint(contract);
+  if (tokens < point || sent >= 1) return null;
+  const silent = silentMs();
+  const away = silent !== null && silent >= USER_SILENT_MS;
+  if (sent === 0 && !away) return null;
+  const head = `Main context: ~${k(tokens)} tokens, past the ~${k(point)} point`;
+  const minutes = (ms) => Math.floor(ms / 60000);
+  const mention = 'mention it once, in one sentence, and work on';
+  const close = 'finish the current topic, close through `helio-end` and start no further queue item';
+  if (away) return {
+    level: 1,
+    context: `${head}. The user has been silent for ${minutes(silent)} minutes: ${close}.`,
+    user: `${head}; finishing the current topic and closing the session.`,
   };
-  // A jump past the hard point still gets the hard-point notice first.
-  if (level === 1 || sent < 1) return {
-    level,
-    context: `Main context: ~${k(tokens)} tokens, hard point (~${k(hard)}) reached${rules}`,
-    user: `Main context: ~${k(tokens)} tokens, limit (~${k(hard)}) reached; handing over.`,
+  if (silent !== null) return {
+    level: 0,
+    context: `${head}. The user is present: ${mention}.`,
+    user: `${head}.`,
   };
   return {
-    level,
-    context: `Main context: ~${k(tokens)} tokens, past the ~${k(hard)} hard point; hand over now if not ` +
-      "done (orchestrator's `## Core rules`).",
-    user: `Main context: ~${k(tokens)} tokens, past the ~${k(hard)} limit.`,
+    level: 1,
+    context: `${head}. If the user wrote within the last ${minutes(USER_SILENT_MS)} minutes, ${mention}; otherwise ${close}.`,
+    user: `${head}.`,
   };
 }
 
+// Why a return must be corrected; '' when it passes.
 function returnReason(text) {
   const out = [];
   const body = text.trim().replace(/^```[^\n]*\n|\n```$/g, '');
   const lines = body.split('\n').filter((l) => l.trim());
-  if (lines.length > RETURN_MAX_LINES) out.push(`${lines.length} lines (max ${RETURN_MAX_LINES})`);
-  if (body.length > RETURN_MAX_CHARS) out.push(`${body.length} characters (max ${RETURN_MAX_CHARS})`);
+  if (lines.length > RETURN_REJECT_LINES) {
+    out.push(`${lines.length} lines (target ${RETURN_MAX_LINES}, rejected above ${RETURN_REJECT_LINES})`);
+  }
+  if (body.length > RETURN_REJECT_CHARS) {
+    out.push(`${body.length} characters (target ${RETURN_MAX_CHARS}, rejected above ${RETURN_REJECT_CHARS})`);
+  }
   const missing = RETURN_FIELDS.filter((f) => !new RegExp(`^\\s*[*_]*${f}[*_]*:`, 'mi').test(body));
   if (missing.length) out.push(`missing fields: ${missing.join(', ')} (write "none" when empty)`);
   if (!out.length) return '';
   return `Return format (helio-protocol, Return): ${out.join('; ')}. Return again in the fixed skeleton, every ` +
-    'field present, within the limit; move file lists, path:line citations, technical detail and process ' +
-    'narration into the Details document and keep only what the orchestrator decides on.';
+    'field present, within the target; leave out file lists, path:line citations and process narration, and put ' +
+    'only what the next step needs into a details file.';
 }
 
 module.exports = {
-  DEFAULT_BUDGET, DEFAULT_MAIN_NOTICE, DEFAULT_MAIN_HARD, MAIN_REMIND_STEP, WARN_AT, REMIND_EVERY, STATE_MAX_AGE_MS,
-  STATE_DIR, CONTRACT, CONTRACT_3X, LEGACY_NOTES, RETURN_MAX_LINES, RETURN_MAX_CHARS, RETURN_FIELDS, ENGINE_AGENTS,
+  DEFAULT_BUDGET, DEFAULT_MAIN, BUDGET_REPEAT_STEP, USER_SILENT_MS, STATE_MAX_AGE_MS,
+  STATE_DIR, CONTRACT, CONTRACT_3X, LEGACY_NOTES, RETURN_MAX_LINES, RETURN_MAX_CHARS, RETURN_REJECT_LINES,
+  RETURN_REJECT_CHARS, RETURN_FIELDS, ENGINE_AGENTS,
   readInput, startDir, findProjectDir, findLegacyDir, contractFile, readContract, parseTokens, readBudget,
-  describeBudget, readAgentModel, readMainPoints, invalidNumberLines, readOnEdit, formatK,
+  describeBudget, readAgentModel, CALL_MODELS, readCallModel, readMainPoint, invalidNumberLines, readOnEdit, formatK,
   startup, contextNotice, returnReason,
 };

@@ -5,6 +5,119 @@ adds the lasting decisions of a session. A changed decision gets a new entry
 that names the one it replaces; the old entry gets `Superseded by: <date> <title>`. Entries before 2026-10-30 were
 reconstructed from commit messages; their source is the commit. -->
 
+## 2026-12-22: Boundary test between engine and project
+
+- Decision: a rule belongs to the engine when agents in a completely different project would make the same mistake
+  without it; otherwise it is the project's. The engine says how agents work, the project what is true there and what its
+  owner wants. A mistake that is the same but solved differently by reasonable projects gets an engine default the
+  project may replace. In doubt it stays in the project until there is evidence. The test lives in the repository's
+  contract and this register, not in the orchestrator rules.
+- Reason: one intuitive test for what goes where, at no context cost in other projects.
+
+## 2026-12-22: One subagent backstop and one main-context point, both 200k
+
+- Decision: slices are cut by topic before launch, not fitted to a budget. A backstop (200k by default, `context-budget:`,
+  also per model) makes the agent estimate what is left: up to about 15 turns it finishes, else it closes the coherent
+  piece and returns `Status: partial`; the notice repeats every further 50k, and a further one means close the piece and
+  return partial. The main context has one point (200k,
+  `main-context:`; in `<a> / <b>` the second counts). With the user present the orchestrator mentions it once and works
+  on; after 30 minutes or more without a genuine user message or answer to a question (a timed-out question does not count) it finishes the topic, closes through `helio-end` and
+  starts no queue item. A session told the present form first still gets the unattended form once.
+- Reason: in 578 subagents on 5.5 models there was no cost cliff or rise in tool errors up to 200k; a successor spends a
+  median 148k input-token equivalents before its first edit and pays off only with more than about 20 remaining turns at
+  150k and 13 at 200k. Reasoning quality was not measured, so the level is a judgment. The main point exists so that
+  unattended work stops; a present user decides alone.
+- Supersedes: 2026-10-30 Main-context points 150k / 200k; 2026-12-06 Main-context notice point 160k; 2026-10-28 Budget
+  notices let finished work verify; 2026-10-25 ~100k slice ceiling.
+
+## 2026-12-22: The orchestrator passes the model; defaults are sonnet or opus
+
+- Decision: agent defaults are the `sonnet` or `opus` aliases; researcher and verifier move from `haiku` to `sonnet`,
+  and the Codex `haiku` tier stays as an alias for contracts that use it. With `agent-model:`, session start states each
+  engine agent's effective model and the orchestrator passes it. The hook denies a call lacking a required model and
+  names it, instead of rewriting the input. Without an override nothing is listed or denied. A value the Agent tool cannot
+  take is ignored, reported at session start and never causes a denial.
+- Reason: the owner wants no haiku default; in auto mode the host refuses a call whose input a hook changed after review
+  (15 refusals in the transcript archive).
+- Supersedes: 2026-12-14 Agent model set by the contract, applied by a hook.
+
+## 2026-12-22: The return hook judges the delivered report, with headroom
+
+- Decision: the hook checks the `SubagentHandback` message (`input.message`) before delivery and sends it back once;
+  the second attempt passes. Without a hand-back it checks the last text at SubagentStop. The target stays 12 lines /
+  1200 characters; only above 16 / 1800, or with missing fields, is a return rejected.
+- Reason: the hook judged the last text, so it blocked valid reports and missed malformed ones; a return slightly over
+  the target is not worth another turn.
+- Supersedes in part: 2026-12-06 Fixed return skeleton with a hard limit (what is checked and the rejection limit).
+
+## 2026-12-22: Session start and end are defaults a project may replace
+
+- Decision: both are shorter. A full definition of the start or end in the contract, or a document it points to, replaces
+  the engine's steps; single added steps keep the defaults. The engine keeps the safeguards: collect agents, leave a
+  state the next session can start from, never overwrite a handover this session did not work from, commit as the
+  contract allows, give a final report. A replaced start still reads the handover.
+- Reason: projects define their own session start and end, and two sets of steps conflicted.
+
+## 2026-12-22: A session changes only the handover note it worked from
+
+- Decision: the default is no note. One is written only when the next session, starting from the queue and the project's
+  documents alone, would go wrong or repeat work; lasting traps and decisions move to their documents first. In one
+  project the note was changed in 84 commits and deleted in one, and its latest version held a lasting fact, a repeated
+  queue item and decisions already recorded.
+- Decision: `helio-end` rereads the handover just before changing it, replaces or removes only the note the session
+  worked from, leaves every other note (including one changed since it was read) and adds its own below it in the same
+  place. Session start reads them all and the resume phrase selects one. No startup record and no `conflicts/` copies.
+  After a compaction, when the read text is gone, the topic decides: a note about this session's work is its own to
+  replace.
+- Reason: the recorded exact content could be lost in compaction, which kept a consumed note and left the next session
+  starting from a stale one; a note set aside in a separate directory was not read at the next start. A parallel rewrite
+  on the same topic after a compaction is the accepted weak case.
+- Supersedes in part: 2026-12-18 Shared project state with guarded handover consumption (the startup record, the
+  comparison and the separate successor copies); 2026-12-06 The handover note is a single consumed file (one note).
+
+## 2026-12-22: How agents work: lookups, git, precedence, comments, long commands, fixes, details
+
+- Decision: the orchestrator does a short lookup of known size itself and never lists or prints something of unknown size
+  (use an index, a limit or an agent); when one lookup leads to a second it delegates; no output-trimming hook. A subagent commits, pushes or switches branches only when
+  the brief says so and in a working directory of its own. The brief and the project's rules win over engine
+  conventions; the return format and backstop stay. Code-comment rules move into `helio-protocol`. A long command runs
+  in the background or with a long timeout and is awaited, never polled. A bug-fix return says why the bug happened and
+  why the fix removes the cause. A details file is written only when the brief names one or something the next step needs
+  does not fit the return.
+- Reason: large listings were rare in the archive; a commit in a shared tree can take in another agent's changes; agents
+  copy the references of their brief into code comments instead of explaining the code; the rest pass the boundary test.
+- Supersedes in part: 2026-12-06 Lean core documents (every read is delegated; sizing a slice to the budget).
+
+## 2026-12-22: Declared document templates are binding
+
+- Decision: a template a project declares is binding. All six default templates carry default rules (purpose, add,
+  change, remove, limit); the ADR ones sit at the top of the directory's index. ADRs get an index line and are looked
+  up in the index. A contract document entry may have a
+  `change` field.
+- Reason: four templates had no rules to propose, and without an index an agent lists the whole record directory.
+- Supersedes in part: 2026-12-06 Every document the engine writes to has declared rules (templates as mere defaults).
+
+## 2026-12-22: Archived transcripts are kept 30 days
+
+- Decision: transcripts older than 30 days are deleted permanently from `~/.claude/heliotrop-archive/` and no longer
+  archived, never from `~/.claude/stack-archive/` or `~/.claude/projects/`. The Codex archive is not pruned. Age counts
+  from the newest transcript of another session; a daily run deletes at most the oldest two days' worth, with each
+  transcript's `.meta.json`; the first run after the upgrade deletes nothing. Deletion is permanent, and a wrong clock
+  must not empty the archive.
+- Reason: the archive grew without limit (about 1.5 GB).
+
+## 2026-12-22: Migration from 1.x and 2.x leaves helio-init
+
+- Decision: `helio-init` no longer migrates them; 3.x contracts keep working.
+- Reason: the path serves projects that may no longer exist.
+
+## 2026-12-22: AGENTS.md is a tracked pointer to CLAUDE.md
+
+- Decision: the repository tracks a short `AGENTS.md` telling the reader to read and follow `CLAUDE.md`; no symlink.
+- Reason: Codex creates the file on its own with a converted copy of `CLAUDE.md`, which drifts.
+- Supersedes in part: 2026-12-18 Engine area stays in .claude/heliotrop, CLAUDE.md as the only instruction file (no
+  `AGENTS.md`).
+
 ## 2026-12-20: Codex startup and delegation follow host capabilities
 
 - Decision: when the host omits `SessionStart` context, `helio-start` renders it through the read-only packaged
@@ -40,6 +153,7 @@ reconstructed from commit messages; their source is the commit. -->
 - Reason: the plugin is Claude-first and Codex is a guest; one agent directory and one instruction file keep the
   project clean. No released version used `.heliotrop/`, so no compatibility path is needed.
 - Source: user decision, 2026-12-18.
+- Superseded in part by: 2026-12-22 AGENTS.md is a tracked pointer to CLAUDE.md
 - Supersedes in part the `.heliotrop/` location and the 4.x migration in 2026-12-18 Shared project state with guarded handover consumption.
 
 ## 2026-12-18: Codex roles as custom agents with their own model
@@ -73,7 +187,7 @@ reconstructed from commit messages; their source is the commit. -->
 - Reason: allow resumption across hosts while preserving work from overlapping sessions.
 - Source: user decision for 5.0.0.
 - Supersedes in part the 2026-12-06 decisions on consuming handovers and the legacy fallback state location.
-- Superseded in part by: 2026-12-18 Engine area stays in .claude/heliotrop, CLAUDE.md as the only instruction file (the `.heliotrop/` location and 4.x migration)
+- Superseded in part by: 2026-12-18 Engine area stays in .claude/heliotrop, CLAUDE.md as the only instruction file (the `.heliotrop/` location and 4.x migration); 2026-12-22 A session changes only the handover note it worked from (the guard)
 
 ## 2026-12-18: Explicit local approval for project edit checks
 
@@ -91,6 +205,7 @@ reconstructed from commit messages; their source is the commit. -->
   every call failed whenever it forgot.
 - Source: Heliotrop 4.6.0
 - Scope updated by 2026-12-18 One engine, two local plugin exports.
+- Superseded by: 2026-12-22 The orchestrator passes the model; defaults are sonnet or opus
 
 ## 2026-12-06: Fixed return skeleton with a hard limit
 
@@ -102,6 +217,7 @@ reconstructed from commit messages; their source is the commit. -->
 - Reason: measured returns ran 25-40 lines against a ~10-line contract; the orchestrator used only status, result,
   version changes, deviations, questions, split proposals, conflicts and checks by hand, and skipped the rest.
 - Source: Heliotrop 4.4.0
+- Superseded in part by: 2026-12-22 The return hook judges the delivered report, with headroom
 ## 2026-12-06: The handover note is a single consumed file
 
 - Decision: the handover note is one file the next session consumes. The session deletes the note it started from at
@@ -110,6 +226,7 @@ reconstructed from commit messages; their source is the commit. -->
 - Why: with notes written only when work stayed in flight and the newest N kept, a session that left nothing in flight
   was followed by one that read a stale "newest" note.
 - Superseded in part by 2026-12-18 Shared project state with guarded handover consumption.
+- Superseded in part by: 2026-12-22 A session changes only the handover note it worked from (one note)
 
 ## 2026-12-06: Lean core documents: engine mechanics only, the orchestrator as a lead
 
@@ -129,6 +246,7 @@ reconstructed from commit messages; their source is the commit. -->
 - Source: user decision, 2026-12-06 (document cleanup review)
 - Supersedes: 2026-12-06 Delegation threshold as a core rule; in part 2026-11-03 Core rules and modes in the
   orchestrator (Modes, Focus)
+- Superseded in part by: 2026-12-22 How agents work (delegating every read; sizing a slice to the budget)
 
 ## 2026-12-06: Skill names carry the `helio-` prefix; upgrade without a setup run
 
@@ -178,6 +296,7 @@ reconstructed from commit messages; their source is the commit. -->
   rules for growth, removal or retention.
 - Source: user decision, 2026-12-06, after findings from a real project session that day
 - Supersedes in part: 2026-11-03 Quality, not kind: no imposed documents (no type, template or structure required)
+- Superseded in part by: 2026-12-22 Declared document templates are binding
 
 ## 2026-12-06: Main-context notice point 160k
 
@@ -186,6 +305,7 @@ reconstructed from commit messages; their source is the commit. -->
 - Reason: the owner raised it after real sessions; at 150k the notice cut work short.
 - Source: user decision, 2026-12-06
 - Supersedes in part: 2026-10-30 Main-context points 150k / 200k (the default notice point)
+- Superseded by: 2026-12-22 One subagent backstop and one main-context point, both 200k
 
 ## 2026-12-06: Delegation threshold as a core rule
 
@@ -602,6 +722,7 @@ reconstructed from commit messages; their source is the commit. -->
 - Reason: 200k is a cost and quality limit, not the model window; 1M-window models auto-compact only near ~967k.
 - Source: [design/heliotrop-1.0.md](design/heliotrop-1.0.md), section 6
 - Superseded in part by: 2026-12-06 Main-context notice point 160k (the default notice point)
+- Superseded by: 2026-12-22 One subagent backstop and one main-context point, both 200k
 
 ## 2026-10-30: Prompt-cache TTL notice
 
@@ -656,6 +777,7 @@ reconstructed from commit messages; their source is the commit. -->
   ~6 tool calls. `Size` counts the named reading twice and keeps the expected peak at ~80k.
 - Reason: a fresh agent pays more to orient than the few calls left; estimates of 80k have ended at 100k.
 - Source: commit 2059f76 (0.8.0)
+- Superseded by: 2026-12-22 One subagent backstop and one main-context point, both 200k
 - Superseded in part by: 2026-10-30 Concepts removed in 2.0 (the `Size` field)
 
 ## 2026-10-27: Subagents are told their context size
@@ -672,6 +794,7 @@ reconstructed from commit messages; their source is the commit. -->
 - Reason: a slice costs about ½ × turns × final context and long contexts lose quality, while a fresh agent starts at
   only ~10-15k.
 - Source: commit 3983159 (0.6.0)
+- Superseded by: 2026-12-22 One subagent backstop and one main-context point, both 200k (the 100k default)
 - Superseded in part by: 2026-10-30 Concepts removed in 2.0 (the `Size` line); the 100k default stays as the subagent
   budget in 2026-10-30 Hard rules only where they prevent real harm
 

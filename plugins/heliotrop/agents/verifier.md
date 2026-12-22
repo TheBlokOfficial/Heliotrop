@@ -2,7 +2,7 @@
 name: verifier
 description: Runs the verification the contract or the brief name (check commands or a checklist) for a given scope and reports only the outcome. Use to confirm that a change builds, passes its tests or satisfies a checklist; it fixes nothing.
 tools: Read, Grep, Glob, Bash, PowerShell
-model: haiku
+model: sonnet
 skills:
   - helio-protocol
 ---

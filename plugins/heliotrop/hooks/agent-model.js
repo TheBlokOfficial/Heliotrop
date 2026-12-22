@@ -1,9 +1,8 @@
-// PreToolUse (Agent tool): applies the contract's `agent-model:` override to a call that starts an engine agent
-// (`heliotrop:<name>`) without a `model`, so the orchestrator never has to pass it. An explicit `model` in the call
-// always wins. Only in projects with a contract; with no override for the agent, no contract or an invalid line the
-// call goes through unchanged. Never blocks the call: always exit 0.
-// The output carries `updatedInput` (the whole input, which replaces the original) and no `permissionDecision`, so the
-// normal permission flow still decides whether the call runs.
+// PreToolUse (Agent tool): denies a call that starts an engine agent (`heliotrop:<name>`) without a `model` while the
+// contract's `agent-model:` sets one for that agent; the reason names the model to pass. An explicit `model` in the
+// call always wins. Only in projects with a contract; with no override for the agent, an invalid line or a
+// model the Agent tool does not take, the call goes through. Always exit 0.
+// The hook denies instead of adding the model itself, because auto mode refuses a call whose input a hook changed.
 'use strict';
 const c = require('./common');
 
@@ -17,10 +16,15 @@ function run(input) {
   if (toolInput.model) return;
   const projectDir = c.findProjectDir(c.startDir(input));
   if (!projectDir) return;
-  const model = c.readAgentModel(c.readContract(projectDir), type.slice(PREFIX.length));
+  const model = c.readCallModel(c.readContract(projectDir), type.slice(PREFIX.length));
   if (!model) return;
   const out = {
-    hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: Object.assign({}, toolInput, { model }) },
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: `The project contract (\`agent-model:\`) sets the model of ${type}. Make the same call ` +
+        `again with \`model: ${model}\`.`,
+    },
   };
   process.stdout.write(JSON.stringify(out));
 }

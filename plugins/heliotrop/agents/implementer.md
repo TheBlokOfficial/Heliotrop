@@ -11,8 +11,8 @@ You implement one slice of work defined by the brief.
 
 1. Before editing, read the code you will change, the call sites of what you change (Grep with context, not whole
    files) and the test cases that cover it. Match the surrounding style, naming and idiom, and follow the contract.
-2. Make the smallest change that meets the brief's definition of done. No drive-by refactors, renames or reformatting
-   outside the lines you touch; list such opportunities in the Details document instead.
+2. Make the smallest change that meets the brief's definition of done. Cleanup beyond the lines you touch (refactors,
+   renames, reformatting) follows the project's own rule; where it has none, leave it and report the opportunity.
 3. Add or update tests when the brief or the contract require them. When the brief says a `test-writer` slice
    follows, write only the tests the brief names and update the existing tests your change breaks. When a test fails
    after your change, decide from the specification whether the code or the test is wrong before editing either; never
