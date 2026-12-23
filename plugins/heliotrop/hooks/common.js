@@ -9,12 +9,16 @@ const path = require('path');
 const DEFAULT_BUDGET = 200000; // subagent backstop
 const DEFAULT_MAIN = 200000; // main context point
 const BUDGET_REPEAT_STEP = 50000; // the subagent notice repeats every further step past the backstop
+const EARLY_SHARES = [0.5, 0.75]; // shares of the backstop at which a subagent gets a note, once each
 const USER_SILENT_MS = 30 * 60 * 1000; // a user silent for this long counts as away
 const RETURN_MAX_LINES = 12; // engine agent's return: the target (helio-protocol, Return, states the same numbers)
 const RETURN_MAX_CHARS = 1200;
-const RETURN_REJECT_LINES = 16; // a return is sent back only above these: a small overrun costs less than another turn
-const RETURN_REJECT_CHARS = 1800;
+// A return is sent back for length only above this, and once per agent: writing a long report again costs a turn and
+// loses content the caller asked for.
+const RETURN_REJECT_CHARS = 4000;
 const RETURN_FIELDS = ['Status', 'Result', 'Versions', 'Deviations', 'Questions', 'Check by hand', 'Details'];
+const WAITING_HINT = 'If you are only waiting for your own background command, end your turn with the one line ' +
+  '`Status: waiting — <what runs>` instead.';
 const ENGINE_AGENTS = ['doc-writer', 'implementer', 'researcher', 'reviewer', 'test-writer', 'verifier'];
 const STATE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const STATE_DIR = path.join(os.tmpdir(), 'heliotrop-context-budget');
@@ -233,7 +237,8 @@ function startup(cwd, pluginRoot, initName) {
 }
 
 // Each adapter supplies the latest input measurement and the last level sent in this context (`sent`).
-// - Subagent levels: 0 at the backstop, then one per BUDGET_REPEAT_STEP.
+// - Subagent levels: one per EARLY_SHARES point, then the backstop, then one per BUDGET_REPEAT_STEP. A measurement past
+//   several points yields only the latest.
 // - Main levels: 0 said to a present user, 1 said for an absent user or for both cases. After 1 nothing follows.
 // `silentMs` returns the time since the user's last message, null when unknown. It is called only when a main notice
 // may be due, because finding that message can mean reading the transcript.
@@ -242,10 +247,26 @@ function contextNotice(contract, tokens, isAgent, model, sent = -1, silentMs = (
   const k = formatK;
   if (isAgent) {
     const budget = readBudget(contract, model);
-    if (tokens < budget) return null;
-    const level = Math.floor((tokens - budget) / BUDGET_REPEAT_STEP);
+    const backstop = EARLY_SHARES.length;
+    const level = tokens < budget
+      ? EARLY_SHARES.filter((share) => tokens >= budget * share).length - 1
+      : backstop + Math.floor((tokens - budget) / BUDGET_REPEAT_STEP);
     if (level <= sent) return null;
-    if (sent >= 0) return {
+    // A prefix of their own, so that neither the agent nor a project rule takes a note for the backstop.
+    if (level < backstop) {
+      const [share, advice] = [
+        ['half', 'Finish the brief\'s items already started, read only what they need and open no side topics.'],
+        ['three quarters', 'Close what is started and begin no new item; if the rest is clearly more than the budget ' +
+          'leaves, return `Status: partial` with a handover of what is left.'],
+      ][level];
+      return {
+        level,
+        context: `Context note: ~${k(tokens)} tokens, ${share} of your ~${k(budget)} budget; not a stop signal. ${advice} ` +
+          'Do not cut checks or tests the brief requires to save tokens (helio-protocol, Budget).',
+        user: '',
+      };
+    }
+    if (sent >= backstop) return {
       level,
       context: `Context budget: ~${k(tokens)} tokens, past the ~${k(budget)} backstop, and the earlier estimate was ` +
         'missed. Close the coherent piece you are in and return `Status: partial` with the rest, however little seems ' +
@@ -287,15 +308,23 @@ function contextNotice(contract, tokens, isAgent, model, sent = -1, silentMs = (
   };
 }
 
-// Why a return must be corrected; '' when it passes.
-function returnReason(text) {
+function unfenced(text) {
+  return text.trim().replace(/^```[^\n]*\n|\n```$/g, '').trim();
+}
+
+// Whether the text is only the line of an agent that waits for its own background command:
+// `Status: waiting — <what runs>`. It is not a report.
+function isWaiting(text) {
+  return typeof text === 'string' &&
+    /^[*_]*Status[*_]*:[*_]*[ \t]*waiting[*_]*[ \t]*[—–:-][ \t]*\S[^\n]*$/i.test(unfenced(text));
+}
+
+// Why a return must be corrected; '' when it passes, as a waiting line does. `checkLength` false judges the fields only.
+function returnReason(text, checkLength = true) {
+  if (isWaiting(text)) return '';
   const out = [];
-  const body = text.trim().replace(/^```[^\n]*\n|\n```$/g, '');
-  const lines = body.split('\n').filter((l) => l.trim());
-  if (lines.length > RETURN_REJECT_LINES) {
-    out.push(`${lines.length} lines (target ${RETURN_MAX_LINES}, rejected above ${RETURN_REJECT_LINES})`);
-  }
-  if (body.length > RETURN_REJECT_CHARS) {
+  const body = unfenced(text);
+  if (checkLength && body.length > RETURN_REJECT_CHARS) {
     out.push(`${body.length} characters (target ${RETURN_MAX_CHARS}, rejected above ${RETURN_REJECT_CHARS})`);
   }
   const missing = RETURN_FIELDS.filter((f) => !new RegExp(`^\\s*[*_]*${f}[*_]*:`, 'mi').test(body));
@@ -307,10 +336,10 @@ function returnReason(text) {
 }
 
 module.exports = {
-  DEFAULT_BUDGET, DEFAULT_MAIN, BUDGET_REPEAT_STEP, USER_SILENT_MS, STATE_MAX_AGE_MS,
-  STATE_DIR, CONTRACT, CONTRACT_3X, LEGACY_NOTES, RETURN_MAX_LINES, RETURN_MAX_CHARS, RETURN_REJECT_LINES,
-  RETURN_REJECT_CHARS, RETURN_FIELDS, ENGINE_AGENTS,
+  DEFAULT_BUDGET, DEFAULT_MAIN, BUDGET_REPEAT_STEP, EARLY_SHARES, USER_SILENT_MS, STATE_MAX_AGE_MS,
+  STATE_DIR, CONTRACT, CONTRACT_3X, LEGACY_NOTES, RETURN_MAX_LINES, RETURN_MAX_CHARS,
+  RETURN_REJECT_CHARS, RETURN_FIELDS, WAITING_HINT, ENGINE_AGENTS,
   readInput, startDir, findProjectDir, findLegacyDir, contractFile, readContract, parseTokens, readBudget,
   describeBudget, readAgentModel, CALL_MODELS, readCallModel, readMainPoint, invalidNumberLines, readOnEdit, formatK,
-  startup, contextNotice, returnReason,
+  startup, contextNotice, isWaiting, returnReason,
 };

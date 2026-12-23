@@ -3,6 +3,20 @@
 <!-- Changes visible to users of the engine, newest version first. Versions before 1.0.0 (the `stack` plugin, 0.1.0 to
 0.8.0) are described in the git log. -->
 
+## 5.3.0 — 2026-12-23
+
+Upgrade: no setup run needed.
+
+- A subagent gets a `Context note:` at 50 % and at 75 % of its budget (100k and 150k by default, following
+  `context-budget:`, also per model), each once: narrow what you take on, then begin nothing new. It is not the
+  backstop, which is unchanged, and asks for no cut in required checks or tests.
+- A return is sent back for length only above 4000 characters (was 1800 or 16 lines), and once per agent. The target
+  stays 12 lines and 1200 characters.
+- An agent waiting for its own background command ends its turn with `Status: waiting — <what runs>` instead of an
+  empty `partial` report. The host still notifies the orchestrator of each stop; the rules say to ignore it.
+- A command that fits the tool timeout runs in the foreground. The orchestrator starts longer runs with nothing to
+  judge, such as a full test suite, itself, and splits briefs that hold unrelated fixes.
+
 ## 5.2.0 — 2026-12-22
 
 Upgrade: no setup run needed; 4.x and 5.x contracts keep working. A project that keeps `context-budget:` or

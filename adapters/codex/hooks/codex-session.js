@@ -191,6 +191,14 @@ function notice(data, input, contract) {
   return result;
 }
 
+// True the first time a known agent's report is held against its length, false afterwards.
+function firstLengthRejection(data, input) {
+  const role = present(input.agent_id) && data.roles[hash(input.agent_id)];
+  if (!role || role.longRejected) return false;
+  role.longRejected = true;
+  return true;
+}
+
 // Never infer sibling files from the transcript format or the directory layout.
 function archive(input, child) {
   const file = child ? input.agent_transcript_path : input.transcript_path;
@@ -206,4 +214,4 @@ function archive(input, child) {
   } catch { /* Archiving is best effort, independent of report validation. */ }
 }
 
-module.exports = { home, session, knownAgent, compact, record, notice, archive };
+module.exports = { home, session, knownAgent, firstLengthRejection, compact, record, notice, archive };

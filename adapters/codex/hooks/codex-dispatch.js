@@ -96,8 +96,10 @@ function dispatch(input) {
       if (!state.session(input, project, data => state.knownAgent(data, input))) return;
       state.archive(input, true);
       if (input.stop_hook_active !== false || typeof input.last_assistant_message !== 'string') return;
-      const reason = c.returnReason(input.last_assistant_message);
-      if (reason) return { decision: 'block', reason };
+      let reason = c.returnReason(input.last_assistant_message);
+      const rest = c.returnReason(input.last_assistant_message, false);
+      if (reason !== rest && !state.session(input, project, data => state.firstLengthRejection(data, input))) reason = rest;
+      if (reason) return { decision: 'block', reason: `${reason} ${c.WAITING_HINT}` };
       return;
     }
     case 'Stop':

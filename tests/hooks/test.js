@@ -13,7 +13,7 @@ const REPO = path.resolve(__dirname, '..', '..');
 const common = require(path.join(HOOKS, 'common.js'));
 const {
   DEFAULT_BUDGET, DEFAULT_MAIN, BUDGET_REPEAT_STEP, USER_SILENT_MS, RETURN_MAX_LINES, RETURN_MAX_CHARS,
-  RETURN_REJECT_LINES, RETURN_REJECT_CHARS, formatK: K,
+  RETURN_REJECT_CHARS, formatK: K,
 } = common;
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'heliotrop-hooks-test-'));
@@ -303,13 +303,14 @@ function codexTests() {
   } else {
     check('Codex report validation recovers after a stale session lock', false, 'no persisted roles to exercise');
   }
-  for (const [label, body, problem] of [
-    ['lines', good + '\n' + Array(RETURN_REJECT_LINES).fill('extra').join('\n'), /lines \(target/],
-    ['characters', good.replace('Status: none', 'Status: ' + 'x'.repeat(RETURN_REJECT_CHARS)), /characters \(target/],
-  ]) {
-    r = substop({ last_assistant_message: body });
-    check(`Codex corrects too many report ${label}`, cleanJson(r)?.decision === 'block' && problem.test(cleanJson(r)?.reason), r.out || r.err);
-  }
+  const long = good.replace('Status: none', 'Status: ' + 'x'.repeat(RETURN_REJECT_CHARS));
+  r = substop({ last_assistant_message: long });
+  check('Codex corrects a grossly long report', cleanJson(r)?.decision === 'block' &&
+    /characters \(target/.test(cleanJson(r)?.reason), r.out || r.err);
+  r = substop({ last_assistant_message: long });
+  check('Codex refuses the same agent for length only once', silent(r), r.out || r.err);
+  r = substop({ last_assistant_message: 'Status: waiting — the full suite' });
+  check('Codex passes a waiting line', silent(r), r.out || r.err);
   for (const [label, body] of [['empty', ''], ['blank', ' \n ']]) {
     r = substop({ last_assistant_message: body });
     check(`Codex blocks an ${label} report`, cleanJson(r)?.decision === 'block' && /missing fields/.test(cleanJson(r)?.reason),
@@ -1010,11 +1011,30 @@ function subagentTests(SID, sub) {
   const notice = (tokens, budget) => `Context budget: ~${K(tokens)} tokens, past the ~${K(budget)} backstop. Estimate what is left: ` +
     'up to about 15 turns, finish it; more, close the coherent piece you are in and return `Status: partial` with the rest ' +
     '(helio-protocol, Budget).';
+  const keep = 'Do not cut checks or tests the brief requires to save tokens (helio-protocol, Budget).';
+  const half = (tokens, budget) => `Context note: ~${K(tokens)} tokens, half of your ~${K(budget)} budget; not a stop signal. ` +
+    `Finish the brief's items already started, read only what they need and open no side topics. ${keep}`;
+  const late = (tokens, budget) => `Context note: ~${K(tokens)} tokens, three quarters of your ~${K(budget)} budget; not a ` +
+    'stop signal. Close what is started and begin no new item; if the rest is clearly more than the budget leaves, ' +
+    `return \`Status: partial\` with a handover of what is left. ${keep}`;
 
   check('subagent backstop defaults to 200k, repeated every 50k', DEFAULT_BUDGET === 200000 && BUDGET_REPEAT_STEP === 50000,
     `${DEFAULT_BUDGET} ${BUDGET_REPEAT_STEP}`);
-  let x = at('abc', DEFAULT_BUDGET - 1000);
-  check('subagent below the backstop: silent, no earlier warning', silent(x.r), x.r.out || x.r.err);
+  let x = at('abc', DEFAULT_BUDGET / 2 - 1000);
+  check('subagent below half the backstop: silent', silent(x.r), x.r.out || x.r.err);
+  x = at('abc', DEFAULT_BUDGET / 2);
+  check('subagent at half the backstop: the exact note, for the model only',
+    x.text === half(100000, DEFAULT_BUDGET) && !x.j.systemMessage, x.r.out || x.r.err);
+  x = at('abc', 149000);
+  check('subagent half note is said once', silent(x.r), x.r.out || x.r.err);
+  x = at('abc', 150000);
+  check('subagent at three quarters: the exact note', x.text === late(150000, DEFAULT_BUDGET), x.r.out || x.r.err);
+  x = at('abc', DEFAULT_BUDGET - 1000);
+  check('subagent three quarters note is said once', silent(x.r), x.r.out || x.r.err);
+  x = at('both', 160000);
+  const after = at('both', 170000);
+  check('subagent that jumps both points gets only the later note', x.text === late(160000, DEFAULT_BUDGET) && silent(after.r),
+    x.r.out + after.r.out);
   x = at('abc', DEFAULT_BUDGET);
   check('subagent at the backstop: the exact notice, for the model only',
     x.text === notice(DEFAULT_BUDGET, DEFAULT_BUDGET) && !x.j.systemMessage, x.r.out || x.r.err);
@@ -1031,8 +1051,12 @@ function subagentTests(SID, sub) {
   const next = at('jump', DEFAULT_BUDGET + 6 * BUDGET_REPEAT_STEP + 1000);
   check('subagent that jumps several steps is told once', /^Context budget:/.test(x.text) && silent(next.r), x.r.out + next.r.out);
 
-  x = at('def', 49000, notesDir);
-  check('subagent below a contract backstop: silent', silent(x.r), x.r.out || x.r.err);
+  x = at('def', 24000, notesDir);
+  check('subagent below half a contract backstop: silent', silent(x.r), x.r.out || x.r.err);
+  x = at('def', 26000, notesDir);
+  check('subagent notes follow a contract override', x.text === half(26000, 50000), x.text);
+  x = at('def', 38000, notesDir);
+  check('subagent second note follows a contract override', x.text === late(38000, 50000), x.text);
   x = at('def', 55000, notesDir);
   check('subagent with a contract override of the backstop', x.text === notice(55000, 50000), x.text);
   x = at('def', 99000, notesDir);
@@ -1047,8 +1071,8 @@ function subagentTests(SID, sub) {
     ['haiku', 'claude-haiku-4-5', 40000]]) {
     const under = at(`pm-${id}`, budget - 1000, modelDir, model);
     x = at(`pm-${id}`, budget + 1000, modelDir, model);
-    check(`per-model backstop: ${model} gets ${K(budget)}`, silent(under.r) && x.text === notice(budget + 1000, budget),
-      under.r.out + x.text);
+    check(`per-model backstop: ${model} gets ${K(budget)}`,
+      under.text === late(budget - 1000, budget) && x.text === notice(budget + 1000, budget), under.text + x.text);
   }
   check('per-model budget without a bare value: other models get the default',
     common.readBudget('context-budget: opus 150k\n', 'claude-sonnet-4-5') === DEFAULT_BUDGET &&
@@ -1064,7 +1088,7 @@ function subagentTests(SID, sub) {
   const indentDir = path.join(W, 'indented');
   writeContract(indentDir, '# Project contract\n  context-budget: 50k\n');
   x = at('ghi', 100000, indentDir);
-  check('override not at line start ignored (default backstop)', silent(x.r), x.r.out || x.r.err);
+  check('override not at line start ignored (default backstop)', x.text === half(100000, DEFAULT_BUDGET), x.r.out || x.r.err);
 }
 
 function returnFormatTests(SID, main) {
@@ -1082,8 +1106,8 @@ function returnFormatTests(SID, main) {
       ? out.permissionDecisionReason : '';
   };
 
-  check('return limits: target 12 / 1200, rejected above 16 / 1800',
-    [RETURN_MAX_LINES, RETURN_MAX_CHARS, RETURN_REJECT_LINES, RETURN_REJECT_CHARS].join() === '12,1200,16,1800', 'constants');
+  check('return limits: target 12 / 1200, rejected above 4000 characters',
+    [RETURN_MAX_LINES, RETURN_MAX_CHARS, RETURN_REJECT_CHARS].join() === '12,1200,4000', 'constants');
   let r = handback('h-good', good);
   check('handback: valid the first time passes', silent(r), r.out || r.err);
   r = handback('h-fix', bad);
@@ -1096,15 +1120,20 @@ function returnFormatTests(SID, main) {
   check('handback: denied once only, the second malformed report passes', denial(first) !== '' && silent(r), first.out + r.out);
   r = handback('h-other', bad);
   check('handback: each agent has its own correction', denial(r) !== '', r.out || r.err);
-  for (const [label, body] of [['13 lines', lines(13)], ['16 lines', lines(16)], ['1201 characters', chars(1201)],
-    ['1800 characters', chars(1800)], ['a fenced valid report', '```\n' + good + '\n```']]) {
+  for (const [label, body] of [['40 lines', lines(40)], ['2186 characters', chars(2186)],
+    ['4000 characters', chars(4000)], ['a fenced valid report', '```\n' + good + '\n```']]) {
     r = handback(`h-pass-${label.replace(/ /g, '-')}`, body);
     check(`handback: ${label} passes`, silent(r), r.out || r.err);
   }
-  r = handback('h-17', lines(17));
-  check('handback: 17 lines are denied', /17 lines \(target 12, rejected above 16\)/.test(denial(r)), r.out || r.err);
-  r = handback('h-1801', chars(1801));
-  check('handback: 1801 characters are denied', /1801 characters \(target 1200, rejected above 1800\)/.test(denial(r)), r.out || r.err);
+  r = handback('h-long', chars(4001));
+  check('handback: 4001 characters are denied', /4001 characters \(target 1200, rejected above 4000\)/.test(denial(r)), r.out || r.err);
+  r = handback('h-long', chars(4001));
+  check('handback: the same agent is not refused for length twice', silent(r), r.out || r.err);
+  const waiting = 'Status: waiting — the full test suite';
+  r = handback('h-wait', waiting);
+  check('handback: a waiting line is not to be handed back', /plain text/.test(denial(r)), r.out || r.err);
+  r = handback('h-wait', good);
+  check('handback: the full return after it passes', silent(r), r.out || r.err);
   for (const field of common.RETURN_FIELDS) {
     r = handback(`h-miss-${field.replace(/ /g, '-')}`, good.split('\n').filter((l) => !l.startsWith(`${field}:`)).join('\n'));
     check(`handback: a report without ${field} is denied`, denial(r).includes(`missing fields: ${field} (`), r.out || r.err);
@@ -1157,10 +1186,23 @@ function returnFormatTests(SID, main) {
   check('stop: without a handback the last text is judged', /missing fields: Versions/.test(blockedBy(r)), r.out || r.err);
   r = stop('s-none', { last_assistant_message: undefined });
   check('stop: reads the return from the agent transcript', blockedBy(r) !== '', r.out || r.err);
-  r = stop('s-none', { last_assistant_message: lines(17) });
-  check('stop: an overlong return is sent back', /lines \(target/.test(blockedBy(r)), r.out || r.err);
-  r = stop('s-none', { last_assistant_message: lines(16) });
-  check('stop: 16 lines pass', silent(r), r.out || r.err);
+  r = stop('s-none', { last_assistant_message: chars(4001) });
+  check('stop: a grossly long return is sent back', /characters \(target/.test(blockedBy(r)), r.out || r.err);
+  r = stop('s-none', { last_assistant_message: chars(4001) });
+  check('stop: a later long return of the same agent passes', silent(r), r.out || r.err);
+  for (const line of ['Status: waiting — cmake --build', '**Status:** waiting - the suite', '```\nStatus: waiting — tests\n```']) {
+    r = stop('s-none', { last_assistant_message: line });
+    check(`stop: the waiting line passes: ${line.split('\n').join(' ')}`, silent(r), r.out || r.err);
+  }
+  for (const value of ['Status: waiting', 'Status: waiting — tests\nResult: ok', 'Waiting for the tests.']) {
+    r = stop('s-none', { last_assistant_message: value });
+    check(`stop: not a waiting line: ${value.split('\n').join(' ')}`, /missing fields/.test(blockedBy(r)) &&
+      blockedBy(r).includes('Status: waiting — <what runs>'), r.out || r.err);
+  }
+  writeTranscript(agentFile('s-wait'), [said(Object.assign({}, call, { input: { message: 'Status: waiting — tests' } })),
+    JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't', is_error: true, content: 'denied' }] } })]);
+  r = stop('s-wait', { last_assistant_message: 'Status: waiting — tests' });
+  check('stop: a waiting line after a refused waiting hand-back passes', silent(r), r.out || r.err);
   r = stop('s-none', { last_assistant_message: good });
   check('stop: a return in the skeleton passes', silent(r), r.out || r.err);
   r = stop('s-none', { stop_hook_active: true });

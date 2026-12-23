@@ -1,6 +1,8 @@
 // Holds an engine agent's return to the fixed format of the helio-protocol skill (Return item): every field present and
-// the whole return within the limits in common.js. Only in projects with a contract and only for the engine's own
-// agents; elsewhere silent. An agent is sent back at most once, so it never loops. Never fails the call: exit 0.
+// the whole return not grossly long (limit in common.js). The one-line `Status: waiting` of an agent that waits for its
+// own background command passes at a stop, but not as a hand-back, which would end the run and use up its one report.
+// Only in projects with a contract and only for the engine's own agents; elsewhere silent. No correction repeats without
+// end, and length is held against an agent once. Never fails the call: exit 0.
 // - PreToolUse (SubagentHandback, the tool that delivers a report in auto mode): denies a malformed report before it
 //   reaches the caller.
 // - SubagentStop: judges the final text of an agent that did not use that tool. With a delivered handback in the
@@ -74,22 +76,35 @@ function useCorrection(kind, agentId) {
   } catch (e) { return false; }
 }
 
-function beforeHandback(input) {
-  const message = input.tool_input && input.tool_input.message;
-  if (input.tool_name !== HANDBACK || typeof message !== 'string') return null;
-  const reason = c.returnReason(message);
-  if (!reason || !useCorrection('return', input.agent_id)) return null;
+// The return's fault, leaving length out once it has been held against this agent.
+function judge(text, agentId) {
+  const reason = c.returnReason(text);
+  const rest = c.returnReason(text, false);
+  return reason === rest || useCorrection('length', agentId) ? reason : rest;
+}
+
+function deny(reason) {
   return {
-    hookSpecificOutput: {
-      hookEventName: 'PreToolUse',
-      permissionDecision: 'deny',
-      permissionDecisionReason: `${reason} This report was not delivered: call ${HANDBACK} again.`,
-    },
+    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
   };
 }
 
+function beforeHandback(input) {
+  const message = input.tool_input && input.tool_input.message;
+  if (input.tool_name !== HANDBACK || typeof message !== 'string') return null;
+  if (c.isWaiting(message)) {
+    return !useCorrection('waiting', input.agent_id) ? null : deny('A waiting line is not a report, and a hand-back ' +
+      `ends your run: end your turn with that line as plain text, and call ${HANDBACK} once, with the full return, ` +
+      'when the command has finished.');
+  }
+  const reason = judge(message, input.agent_id);
+  if (!reason || !useCorrection('return', input.agent_id)) return null;
+  return deny(`${reason} This report was not delivered: call ${HANDBACK} again.`);
+}
+
 function atStop(input) {
-  if (input.stop_hook_active) return null;
+  // Before the hand-back check: a refused waiting hand-back leaves an undelivered one in the transcript.
+  if (input.stop_hook_active || c.isWaiting(input.last_assistant_message)) return null;
   const { handback, text } = readTranscript(input);
   if (handback === 'delivered') return null;
   if (handback === 'undelivered') {
@@ -99,8 +114,8 @@ function atStop(input) {
     return { decision: 'block', reason: `Your report was not delivered: call ${HANDBACK} again with the corrected report.` };
   }
   const last = typeof input.last_assistant_message === 'string' ? input.last_assistant_message : text;
-  const reason = !last || !last.trim() ? '' : c.returnReason(last);
-  return reason ? { decision: 'block', reason } : null;
+  const reason = !last || !last.trim() ? '' : judge(last, input.agent_id);
+  return reason ? { decision: 'block', reason: `${reason} ${c.WAITING_HINT}` } : null;
 }
 
 function run(input) {

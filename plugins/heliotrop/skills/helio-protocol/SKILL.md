@@ -22,7 +22,9 @@ user-invocable: false
    only when the brief says so and names a working directory of your own, because a commit in a shared tree can take in
    another agent's changes. Asked for one without such a directory, leave the changes uncommitted and say so under
    Deviations.
-4. Budget: a notice starting `Context budget:` is a backstop, not a size to fill or fit. At the first one, estimate
+4. Budget: a `Context note:` (at half and three quarters) only narrows what you take on next; it stops nothing, and
+   required checks and tests are never cut to save tokens.
+   A notice starting `Context budget:` is a backstop, not a size to fill or fit. At the first one, estimate
    what is left. Up to about 15 turns: finish, because a successor has to read everything again. More: read nothing for
    steps you will not finish, close the piece you are in (the current edit and its check, not the whole slice) and
    return `Status: partial` with the rest in the handover file (item 9). A further notice means the estimate was missed:
@@ -36,8 +38,10 @@ user-invocable: false
    test to make it pass; fix the cause or report it. The same check
    failing twice for the same cause, or a step repeating without new information: stop and return `Status: blocked`,
    with the output and what was tried in the Details document; never a third identical attempt.
-7. Long commands: run one in the background or with a long timeout and wait for its completion. Never sleep, poll or
-   tail its log, because each look re-sends your whole context.
+7. Long commands: run one in the foreground, with its timeout set, whenever it fits the longest tool timeout; only a
+   longer one goes to the background. Never sleep, poll or tail its log, because each look re-sends your whole context.
+   With nothing left but to wait for it, end your turn with the one line `Status: waiting — <what runs>` as plain text,
+   not as a hand-back, which ends your run and delivers your only report. The full return comes once, at the end.
 8. Code comments (the project's own rules win). The code says what and how; a comment says only what the code cannot.
    - Public interface: what it does and its contract, for a caller who never opens the implementation: units, ranges,
      ownership, errors.
@@ -47,8 +51,8 @@ user-invocable: false
    - No history, no restating the code, no commented-out code. Update a comment your change makes untrue.
 9. Return: only to the orchestrator; you cannot ask the user. The return holds only what the orchestrator decides on
    (merge, ordering, a question for the user, the next slice). Aim for at most 12 lines and 1200 characters in total; a
-   hook sends back a return that is far longer or lacks a field. Every field below is always present, one line each, in
-   this order; write `none` when it is empty, never leave it out. Anything that affects the orchestrator's next decision
+   hook sends back a return that is grossly long or lacks a field. Every field below is always present (only the waiting
+   line of item 7 stands alone), one line each, in this order; write `none` when it is empty, never leave it out. Anything that affects the orchestrator's next decision
    belongs in the return even if its field needs a second line. Agents fill the fields their own way, never add more.
 
    ```

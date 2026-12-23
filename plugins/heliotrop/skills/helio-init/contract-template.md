@@ -19,7 +19,7 @@
 <!-- Which decisions are the user's; where this is silent, the engine asks when a decision is risky or irreversible. -->
 
 ## Overrides
-<!-- Only values that differ from the defaults, each at the start of a line: "context-budget: <tokens>" (subagent backstop, default 200k) or per model "context-budget: opus 250k, sonnet 150k" (a bare value covers other models), "main-context: <tokens>" (where an unattended session closes, default 200k; in "<a> / <b>" the second counts), or "agent-model: default sonnet, reviewer opus" (the model of each engine agent; default covers those not named). An invalid line is ignored with a warning. -->
+<!-- Only values that differ from the defaults, each at the start of a line: "context-budget: <tokens>" (subagent backstop, default 200k; notes come at 50 % and 75 % of it) or per model "context-budget: opus 250k, sonnet 150k" (a bare value covers other models), "main-context: <tokens>" (where an unattended session closes, default 200k; in "<a> / <b>" the second counts), or "agent-model: default sonnet, reviewer opus" (the model of each engine agent; default covers those not named). An invalid line is ignored with a warning. -->
 
 ## Notes
 <!-- Free; anything else the engine should know. -->

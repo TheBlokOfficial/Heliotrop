@@ -5,6 +5,16 @@ adds the lasting decisions of a session. A changed decision gets a new entry
 that names the one it replaces; the old entry gets `Superseded by: <date> <title>`. Entries before 2026-10-30 were
 reconstructed from commit messages; their source is the commit. -->
 
+## 2026-12-23: Early context notes, a loose length limit and a waiting line
+
+- Decision: a subagent gets one note at 50 % and one at 75 % of its backstop, with a prefix of their own. A return is
+  refused for length only above 4000 characters and once per agent. An agent only waiting for its background command
+  ends its turn with one `Status: waiting` line; the orchestrator runs long suites itself.
+- Reason: agents reached 200-250k with no signal before the backstop; a complete report was refused at 2186
+  characters and rewritten with content lost; waiting agents were made to deliver empty `partial` reports, which used
+  up their one hand-back.
+- Supersedes in part: 2026-12-22 One subagent backstop and one main-context point, both 200k (no earlier signal).
+
 ## 2026-12-22: Boundary test between engine and project
 
 - Decision: a rule belongs to the engine when agents in a completely different project would make the same mistake

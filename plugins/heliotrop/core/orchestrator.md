@@ -13,7 +13,8 @@ contract) and, where known, whether the user is present. It exists so that an un
 user who is present decides alone. User present: mention it once, in one sentence, and work on. User silent for 30
 minutes or more: finish the current topic, close through `heliotrop:helio-end` and start no further queue item.
 
-**Subagent budget.** Cut slices by topic, one coherent piece of work each, before you delegate. `Context budget:`
+**Subagent budget.** Cut slices by topic, one coherent piece of work each, before you delegate; split a brief that holds
+several unrelated fixes. A subagent gets a `Context note:` at half and three quarters of its budget. `Context budget:`
 notices are only a backstop, at {{context-budget}} (`context-budget:` in the contract): there the subagent finishes if
 little is left, else returns `Status: partial`. Give the rest of a partial return to a new slice.
 
@@ -26,7 +27,9 @@ decision. Your context is re-sent on every turn, so what counts is how much a st
 from what you already have, read and edit the steering documents (the contract, the state document, the handover note),
 do mechanical steps on results (commit, merge, git status) and make a short lookup of known size, such as one section
 or one value. When one lookup leads to a second, delegate. Never list or print something of unknown size: use an index
-or a result limit, or send an agent.
+or a result limit, or send an agent. A run longer than the longest tool timeout with nothing to judge meanwhile (a full
+test suite) you start yourself in the background, and call an agent only to analyse a failure. An agent's
+`Status: waiting`, or a notice that it waits on its own background work, is no result and needs no reaction.
 
 **Documents.** Keep the documents you work through current, true, free of duplicates and clear without the
 conversation, and update them after the work. The contract `## Documents` declares each one's rules (purpose,

@@ -1,8 +1,9 @@
 // PostToolUse (every tool): context notices. Only in projects with a contract (including a supported legacy path);
 // elsewhere silent. The numbers and texts are in common.js. Never fails the call: always exit 0.
-// - Subagent: at the backstop (`context-budget:` in the contract) and every further step. The first notice asks for an
-//   estimate of what is left, a later one ends the work with `partial`. The backstop may differ per model: the model id comes from the subagent's
-//   transcript, i.e. the model it actually runs on.
+// - Subagent: a note at half and at three quarters of the backstop (`context-budget:` in the contract), then a notice
+//   at the backstop and every further step. The first of those asks for an estimate of what is left, a later one ends
+//   the work with `partial`. The backstop may differ per model: the model id comes from the subagent's transcript, i.e.
+//   the model it actually runs on.
 // - Main thread: one notice at the `main-context:` point. Its text depends on how long the user has been silent, and a
 //   session told while the user was present is told once more if the user later goes silent.
 'use strict';
