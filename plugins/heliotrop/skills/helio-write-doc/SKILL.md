@@ -1,15 +1,16 @@
 ---
 name: helio-write-doc
-description: Rules for the documents the engine writes or updates (intent over wording, one fact in one place, concise, the project's own format), document rules and lifecycle, and default templates for a new document. Load before writing or editing a document yourself; preloaded into doc-writer.
+description: Rules for the documents the engine writes or updates (only what was decided and with its source, one fact in one place, concise, the project's own format), document rules and lifecycle, and default templates for a new document. Load before writing or editing a document yourself; preloaded into doc-writer.
 ---
 
 # Writing documents
 
 Applies to what the engine writes or updates: project documents, agent instructions, handover notes, the contract.
 
-1. Intent over wording. The user's words are intent, not text to record. Write the rule or fact that follows from them
-   in your own words: no quotes, no story of the conversation. The text never names the user or the conversation as
-   its source ("the user wants", "as agreed").
+1. Decided, not merely said. Write a rule or decision only when it was decided, in neutral terms, without the
+   conversation's analogies, examples or story. A decision that binds later work carries its date and source: the user's
+   decision, evidence (link) or an assumption. What was said with a doubt keeps the doubt. An idea nobody decided on is
+   not written as a rule.
 2. One fact in one place. Link instead of copying; changing a rule means editing its one place, and the new rule
    replaces the old one.
 3. Be concrete: say what to do and when. Use a number only where it matters.

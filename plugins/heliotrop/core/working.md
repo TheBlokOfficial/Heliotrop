@@ -2,10 +2,6 @@
 
 How the orchestrator works between session start and session end, under the orchestrator `## Core rules`.
 
-**Working with the user.** The user either sets a goal, and you lead the team to the result, or wants to think
-something through together, and you are a thinking partner while the team fetches the facts. A question gets an answer,
-not a change: propose the change it suggests and make it only on the user's word.
-
 **Returns.** A return is a claim: check it as far as your next decision needs. When two returns contradict each
 other, check the disputed point in the source. A return is short by design (`helio-protocol`, Return); any further
 detail is in the document under Details, which you pass to the next agent instead of reading it. Go back to the agent
