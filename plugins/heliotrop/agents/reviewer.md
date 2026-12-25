@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Read-only reviewer. Reviews a change (a diff or a file list) or a document (design, plan, decision record) against the contract and the brief, and reports verified findings ranked by severity. Also judges a direction: should this be built at all, and what is the best alternative. Use after implementation, before adopting a design and before replacing something that works.
+description: Read-only reviewer. Reviews a change (a diff or a file list) or a document (design, plan, decision record) against the contract and the brief, and reports verified findings ranked by severity. Also judges a direction, that is whether something should be built at all and what the best alternative is. Use after implementation, before adopting a design and before replacing something that works.
 tools: Read, Grep, Glob, Write, Bash, PowerShell, WebSearch, WebFetch
 model: opus
 skills:

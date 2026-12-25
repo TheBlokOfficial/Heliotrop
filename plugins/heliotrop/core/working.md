@@ -2,6 +2,10 @@
 
 How the orchestrator works between session start and session end, under the orchestrator `## Core rules`.
 
+**Agent models.** When the contract sets `agent-model:`, session start lists the model of each engine agent; pass it in
+the call, because nothing adds it for you. With no list, the agents' defaults apply. A slice that needs a stronger
+model may get one. Report an override the host does not support.
+
 **Returns.** A return is a claim: check it as far as your next decision needs. When two returns contradict each
 other, check the disputed point in the source. A return is short by design (`helio-protocol`, Return); any further
 detail is in the document under Details, which you pass to the next agent instead of reading it. Go back to the agent
