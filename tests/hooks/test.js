@@ -781,6 +781,7 @@ function tests() {
 
   returnFormatTests(SID, main);
   agentModelTests(SID);
+  directionGuardTests(SID);
   archiveTests();
 
   // The plugin version equals the newest version heading of the CHANGELOG.
@@ -1330,6 +1331,110 @@ function agentModelTests(SID) {
     check(`hooks.json runs ${script} before ${tool}`, registered.some((g) => g.matcher.split('|').includes(tool) &&
       g.hooks.some((h) => h.args?.[0]?.endsWith(`/${script}`))), JSON.stringify(registered));
   }
+}
+
+function directionGuardTests(SID) {
+  const DOC = 'docs/Direction Plan.md';
+  const dir = path.join(W, 'direction');
+  writeContract(dir, `# Project contract\ndirection-document: ${DOC} # note\n`);
+  const plain = path.join(W, 'direction-plain'); // a name a shell command needs no quotes for
+  writeContract(plain, '# Project contract\ndirection-document: .\\docs\\direction.md\n');
+  const call = (cwd, tool_name, tool_input, extra) => run('direction-guard.js',
+    { session_id: SID, cwd, hook_event_name: 'PreToolUse', tool_name, tool_input, ...extra });
+  const asks = (r, doc) => {
+    const out = cleanJson(r)?.hookSpecificOutput;
+    return out?.hookEventName === 'PreToolUse' && out.permissionDecision === 'ask' && !('updatedInput' in out) &&
+      out.permissionDecisionReason.includes(doc);
+  };
+
+  // File tools: the document in the project, in a worktree or slot, and in other spellings.
+  const target = path.join(dir, 'docs', 'Direction Plan.md');
+  const slot = path.join(dir, '.claude', 'slots', 'slot1', 'docs', 'Direction Plan.md');
+  const elsewhere = path.join(ROOT, 'worktrees', 'topic', 'docs', 'Direction Plan.md');
+  for (const [label, tool, input, extra] of [
+    ['Edit', 'Edit', { file_path: target, old_string: 'a', new_string: 'b' }],
+    ['Write', 'Write', { file_path: target, content: 'x' }],
+    ['MultiEdit', 'MultiEdit', { file_path: target, edits: [] }],
+    ['NotebookEdit', 'NotebookEdit', { notebook_path: target, new_source: 'x' }],
+    ['a subagent', 'Edit', { file_path: target }, { agent_id: 'a', agent_type: 'heliotrop:doc-writer' }],
+    ['a slot in the project', 'Edit', { file_path: slot }],
+    ['a worktree outside the project', 'Edit', { file_path: elsewhere }],
+    ['another letter case', 'Edit', { file_path: target.toUpperCase() }],
+    ['forward slashes and dots', 'Edit', { file_path: `${dir.split(path.sep).join('/')}/src/../docs/Direction Plan.md` }],
+    ['a relative path', 'Edit', { file_path: DOC }],
+  ]) {
+    const r = call(dir, tool, input, extra);
+    check(`direction: asks before a file tool changes the document: ${label}`, asks(r, DOC), r.out || r.err);
+  }
+  for (const [label, cwd, input] of [
+    ['another file', dir, { file_path: path.join(dir, 'docs', 'other.md') }],
+    ['the same name in another folder', dir, { file_path: path.join(dir, 'Direction Plan.md') }],
+    ['a longer name', dir, { file_path: path.join(dir, 'docs', 'Old Direction Plan.md') }],
+    ['no contract', bareDir, { file_path: target }],
+    ['no direction-document line', plainDir, { file_path: target }],
+  ]) {
+    const r = call(cwd, 'Edit', input);
+    check(`direction: silent for a file tool with ${label}`, silent(r), r.out || r.err);
+  }
+
+  for (const command of [
+    'Set-Content docs/direction.md x', 'Set-Content -Path "docs\\direction.md" -Value x', 'Remove-Item docs/direction.md',
+    'echo x > docs/direction.md', 'cat other.md >> "docs/direction.md"', 'cd docs; Set-Content Direction.md x',
+    "sed -i 's/a/b/' docs/direction.md", 'cp a.md docs/direction.md', 'python tools/fix.py docs/direction.md',
+    "$p = 'docs/direction.md'; Set-Content $p x", "[IO.File]::WriteAllText('docs/direction.md', 'x')",
+    '(Get-Content docs/direction.md) -replace "a", "b" | Set-Content docs/direction.md',
+    'Get-Content docs/direction.md; Set-Content docs/direction.md x', 'cat docs/direction.md && rm docs/direction.md',
+    'Get-ChildItem docs/direction.md | Remove-Item', "cat > docs/direction.md <<'EOF'\nx\nEOF",
+    'git checkout main -- docs/direction.md', 'git restore docs/direction.md', 'git stash push docs/direction.md',
+    'git reset HEAD docs/direction.md', 'git -C "D:\\a b" checkout docs/direction.md',
+  ]) {
+    const r = call(plain, 'PowerShell', { command });
+    check(`direction: asks before ${JSON.stringify(command)}`, asks(r, 'docs/direction.md'), r.out || r.err);
+  }
+  for (const command of [
+    'git status docs/direction.md', 'git diff docs/direction.md', 'git --no-pager log -p -- docs/direction.md | head -50',
+    'git show HEAD:docs/direction.md', 'git blame docs/direction.md', 'git grep goal docs/direction.md',
+    'git -C "D:\\a b" diff docs/direction.md', 'Get-Content docs/direction.md -Raw', 'cat docs/direction.md 2>&1',
+    '(Get-Content docs/direction.md | Measure-Object -Line).Lines', 'Select-String -Pattern "a|b" docs\\direction.md',
+    "rg 'a|b' docs/direction.md", 'grep goal docs/direction.md', 'head -5 docs/direction.md', 'tail docs/direction.md',
+    'ls docs/direction.md', 'Get-ChildItem docs -Filter direction.md', 'Test-Path docs/direction.md',
+    'git add docs/direction.md && git commit -m "docs: direction.md; a -> b"',
+    "git commit -m @'\ndocs: direction\n\nThe owner's words in\ndirection.md\n'@",
+    'Get-Content docs/direction.md; Set-Content other.md x', 'Set-Content docs/other.md x', 'cp a.md docs/my-direction.md',
+    'npm test',
+  ]) {
+    const r = call(plain, 'Bash', { command });
+    check(`direction: silent for ${JSON.stringify(command)}`, silent(r), r.out || r.err);
+  }
+  let r = call(plainDir, 'PowerShell', { command: 'Set-Content docs/direction.md x' });
+  check('direction: silent for a shell command without the line', silent(r), r.out || r.err);
+
+  // Malformed input never stops a call.
+  for (const [label, input] of [['no tool_input', undefined], ['a tool_input that is not an object', 'x'], ['an empty one', {}],
+    ['a file_path that is not text', { file_path: 5 }], ['a command that is not text', { command: ['docs/direction.md'] }]]) {
+    r = call(plain, 'Edit', input);
+    check(`direction: silent for ${label}`, silent(r), r.out || r.err);
+  }
+  const raw = spawnSync(process.execPath, [path.join(HOOKS, 'direction-guard.js')], { input: '{not json', env, cwd: plain, encoding: 'utf8' });
+  check('direction: silent for input that is not JSON', silent({ code: raw.status, out: raw.stdout, err: raw.stderr }), raw.stdout || raw.stderr);
+
+  // The contract line.
+  const read = (value) => common.readDirectionDocument(`direction-document: ${value}\n`);
+  check('direction-document: the path is read relative to the project, with forward slashes',
+    read('docs/a.md') === 'docs/a.md' && read('.\\docs\\a.md # note') === 'docs/a.md' && read('.claude/a.md') === '.claude/a.md' &&
+    common.readDirectionDocument('') === '', read('.\\docs\\a.md # note'));
+  for (const value of ['', '/docs/a.md', 'D:\\docs\\a.md', '../a.md', 'docs/', '`docs/a.md`', '<path>']) {
+    check(`direction-document: ${JSON.stringify(value)} is ignored and reported`, read(value) === '' &&
+      common.invalidNumberLines(`direction-document: ${value}\n`).length === 1, read(value));
+  }
+  check('direction-document: none switches it off without a warning', read('none') === '' &&
+    common.invalidNumberLines('direction-document: none\n').length === 0, read('none'));
+
+  const groups = readJson(path.join(HOOKS, 'hooks.json')).hooks.PreToolUse
+    .filter((g) => g.hooks.some((h) => h.args?.[0]?.endsWith('/direction-guard.js')));
+  check('hooks.json runs direction-guard.js before the file and shell tools', groups.length === 1 &&
+    ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'PowerShell', 'Bash'].every((tool) => groups[0].matcher.split('|').includes(tool)),
+    JSON.stringify(groups));
 }
 
 function archiveTests() {

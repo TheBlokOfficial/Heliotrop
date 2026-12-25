@@ -33,6 +33,12 @@
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/return-format.js"], "timeout": 10 }
         ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|PowerShell|Bash",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/direction-guard.js"], "timeout": 10 }
+        ]
       }
     ],
     "PostToolUse": [

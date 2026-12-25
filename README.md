@@ -39,6 +39,11 @@ and Opus (strong) to `gpt-6.2-sol` with high effort. The start note gives each r
 `agent-model:` overrides. For models shared by multiple tiers, applying an alias budget such as
 `context-budget: opus 160k` requires spawn metadata that identifies the tier.
 
+With `direction-document: docs/direction.md` (a path relative to the project root), Claude Code asks you before an agent
+changes that document, in any checkout of the project: by a file tool, or by a shell command that names it and is not
+plainly read-only. With nobody to answer, the change is refused. It is a reminder, not a security boundary: a wildcard,
+a script or a merge gets past it. Codex has no such prompt for hooks, so the line does nothing there.
+
 ## Layout
 
 ```
@@ -49,7 +54,7 @@ plugins/heliotrop/
   core/working.md                     working guidance, read at session start
   agents/                             researcher, implementer, test-writer, reviewer, doc-writer, verifier
   skills/                             see Skills; helio-write-doc/templates/ holds the default state and handover templates
-  hooks/                              SessionStart, PreToolUse (Agent, SubagentHandback), PostToolUse, SubagentStop and Stop hooks (Node.js); common.js holds the numbers
+  hooks/                              SessionStart, PreToolUse (Agent, SubagentHandback, file and shell tools), PostToolUse, SubagentStop and Stop hooks (Node.js); common.js holds the numbers
 tests/hooks/test.js                   hook smoke test on synthetic input
 adapters/codex/                      Codex-specific hook configuration and handlers
 scripts/stage.js                     stages both exports from the shared source
@@ -82,7 +87,7 @@ contract or use the `## Handover` section of `state.md`.
 | Hook | Does |
 |---|---|
 | SessionStart | Injects core rules, effective budgets and resolved paths. Reports invalid overrides, unreadable contracts and legacy setup. |
-| PreToolUse | Claude Code refuses an engine-agent call without a model when `agent-model:` sets one, naming it, and sends a malformed `SubagentHandback` report back once. |
+| PreToolUse | Claude Code refuses an engine-agent call without a model when `agent-model:` sets one, naming it, and sends a malformed `SubagentHandback` report back once. It asks you before a change to the `direction-document:`. |
 | SubagentStop | Checks the last text of an engine agent that made no hand-back. |
 | PostModelRequest / PostCompact | Codex records attributable input measurements and resets tracking on compaction. |
 | PostToolUse | Emits available context notices and runs trusted edit checks for Claude Code Edit/Write or successful Codex `apply_patch` additions, updates and move destinations. Shell-written edits are outside this coverage. |

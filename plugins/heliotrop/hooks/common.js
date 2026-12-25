@@ -170,7 +170,18 @@ function readMainPoint(contract) {
   return mainValue(contract) || DEFAULT_MAIN;
 }
 
-// Number lines that are present but invalid (their default applies), each as written, trimmed.
+const DIRECTION_LINE = /^direction-document:[ \t]*([^\r\n#]*)/m;
+
+// `direction-document: <path>`: the document that sets the project's direction, relative to the project root, with
+// forward slashes; '' when the line is absent, `none` or invalid (empty, absolute, outside the project, or with a
+// character no file name takes).
+function readDirectionDocument(contract) {
+  const m = String(contract || '').match(DIRECTION_LINE);
+  const doc = path.posix.normalize(m ? m[1].trim().replace(/\\/g, '/') : '');
+  return doc === 'none' || /^\.\.?(\/|$)|^\/|\/$|[:*?"<>|`]/.test(doc) ? '' : doc;
+}
+
+// Number and direction-document lines that are present but invalid (their default applies), each as written, trimmed.
 function invalidNumberLines(contract) {
   const text = String(contract || '');
   const bad = [];
@@ -180,6 +191,8 @@ function invalidNumberLines(contract) {
   if (m && !mainValue(text)) bad.push(m[0].trim());
   const a = text.match(AGENT_MODEL_LINE);
   if (a && !agentModelValue(text)) bad.push(a[0].trim());
+  const d = text.match(DIRECTION_LINE);
+  if (d && d[1].trim() !== 'none' && !readDirectionDocument(text)) bad.push(d[0].trim());
   return bad;
 }
 
@@ -340,6 +353,6 @@ module.exports = {
   STATE_DIR, CONTRACT, CONTRACT_3X, LEGACY_NOTES, RETURN_MAX_LINES, RETURN_MAX_CHARS,
   RETURN_REJECT_CHARS, RETURN_FIELDS, WAITING_HINT, ENGINE_AGENTS,
   readInput, startDir, findProjectDir, findLegacyDir, contractFile, readContract, parseTokens, readBudget,
-  describeBudget, readAgentModel, CALL_MODELS, readCallModel, readMainPoint, invalidNumberLines, readOnEdit, formatK,
-  startup, contextNotice, isWaiting, returnReason,
+  describeBudget, readAgentModel, CALL_MODELS, readCallModel, readMainPoint, readDirectionDocument, invalidNumberLines,
+  readOnEdit, formatK, startup, contextNotice, isWaiting, returnReason,
 };
