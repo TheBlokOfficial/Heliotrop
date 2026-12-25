@@ -5,7 +5,7 @@ zrobiona pozycja znika. Historia wersji jest w `CHANGELOG.md`, a powody decyzji 
 
 ## Gdzie jesteśmy
 
-Wersja 5.3.0 dla Claude Code i lokalnego Codexa (aplikacja ChatGPT na Windows).
+Wersja 5.4.0 dla Claude Code i lokalnego Codexa (aplikacja ChatGPT na Windows).
 [Zmiany według wersji](../CHANGELOG.md)
 
 ## Kolejka

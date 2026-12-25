@@ -5,6 +5,15 @@ adds the lasting decisions of a session. A changed decision gets a new entry
 that names the one it replaces; the old entry gets `Superseded by: <date> <title>`. Entries before 2026-10-30 were
 reconstructed from commit messages; their source is the commit. -->
 
+## 2026-12-25: Ideas are evaluated before they are recorded
+
+- Decision: the injected rules open with `## Partnership`: only a clear instruction changes something, an idea gets an
+  evaluation, a recorded decision carries its source. The contract may name one `direction-document:`, whose change a
+  hook puts before the user. The reviewer may judge whether something should be built at all.
+- Reason: in KamReimagined, remarks became binding documents within seconds, and the known drawbacks stayed in internal
+  notes. Written rules against this existed and did not act, so the change itself is the trigger.
+- Not proven: old and new rules were not compared on real conversations; the user judges them in normal sessions.
+- Supersedes in part: 2026-10-21 Targeted reading and owned interpretation (messages turned into requirements).
 ## 2026-12-23: Early context notes, a loose length limit and a waiting line
 
 - Decision: a subagent gets one note at 50 % and one at 75 % of its backstop, with a prefix of their own. A return is

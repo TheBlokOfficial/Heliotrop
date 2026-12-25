@@ -3,6 +3,17 @@
 <!-- Changes visible to users of the engine, newest version first. Versions before 1.0.0 (the `stack` plugin, 0.1.0 to
 0.8.0) are described in the git log. -->
 
+## 5.4.0 — 2026-12-25
+
+Upgrade: no setup run needed. To use the guard, add `direction-document: <path>` to the contract `## Overrides`.
+
+- The orchestrator evaluates an idea before anything changes: usual practice, gain, cost, strongest alternative,
+  recommendation. Questions, analogies and doubts are no longer turned into documents, queue items or names.
+- A recorded decision carries its date and source, and a doubt stays a doubt.
+- With `direction-document:` in the contract, Claude Code asks the user before an agent changes that document. It is a
+  reminder, not a security boundary, and Codex does not support it.
+- The reviewer has a direction mode that may answer `do not build`.
+- Rules on documents, long runs and agent models moved from the injected rules to the working guidance.
 ## 5.3.0 — 2026-12-23
 
 Upgrade: no setup run needed.

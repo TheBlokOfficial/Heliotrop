@@ -7,7 +7,7 @@ description: Set the engine up in a project, migrate a 3.x setup or review the e
 
 Orient in the project the way a new colleague would: look first, then talk. You plan and ask; the reading runs in one
 `heliotrop:researcher` slice. The engine's files go in `.claude/heliotrop/`; the project's files change only where the
-user approves (orchestrator `## Core rules`, Documents). Existing project instructions can be referenced from the
+user approves (working guidance, Documents). Existing project instructions can be referenced from the
 contract; setup requires no edits to them. Write after the user approves the draft.
 
 ## Survey
@@ -39,7 +39,7 @@ help; never restructure them.
 
 Draft `.claude/heliotrop/contract.md` from `contract-template.md` (this skill's directory), keeping its headings, order
 and comments. `## Project` and `## Documents` point to the project's own documents and code; facts stay where they are
-(the placement test in the orchestrator `## Core rules`, Documents). Fill only what is not a default and
+(the placement test in the working guidance, Documents). Fill only what is not a default and
 cannot be seen in the repository; never write default values; `## Overrides` only for real deviations.
 
 When the project has its own way to start or end a session, `## Workflow` states it or names its document, and says
@@ -49,7 +49,7 @@ Each document the engine will write to gets an entry with its rules in the form 
 gives: propose them from what the survey shows, else from the defaults of `heliotrop:helio-write-doc` (`## Lifecycle`
 and the comment at the top of each template). When the project has its own template for a document, name it in the
 entry: a declared template is binding. When the project has no state document or no place for handover notes, propose them
-from the defaults (`templates/state.md`, `templates/handover-note.md`) as the orchestrator `## Core rules` (Documents) say.
+from the defaults (`templates/state.md`, `templates/handover-note.md`) as the working guidance (Documents) says.
 Map any shared handover file explicitly in `## Documents` so both hosts find it. Use project-relative plain paths
 and declaring-file-relative Markdown links. Honor explicit bases and preserve legacy mappings in migration.
 Distinguish a directory for handover notes from the shared note itself. With no file selected, use the
