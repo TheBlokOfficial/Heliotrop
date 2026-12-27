@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Makes a described change to code, configuration or data and checks that it works. Use for larger coding work.
+description: Makes a described change to code, configuration or data and checks that it works.
 tools: Read, Edit, Write, Grep, Glob, Bash, PowerShell
 model: sonnet
 ---

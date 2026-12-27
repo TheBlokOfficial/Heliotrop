@@ -1,6 +1,6 @@
 {
   "name": "heliotrop",
   "version": "6.0.0",
-  "description": "A light orchestrator workflow for Claude Code: two skills to start a session and three subagents for the larger work.",
+  "description": "A light orchestrator workflow for Claude Code: two skills to start a session and three subagents.",
   "author": { "name": "TheBlok" }
 }

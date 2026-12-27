@@ -1,6 +1,6 @@
 ---
 name: researcher
-description: Answers a question from the project's files or the web without changing anything. Use for larger reading and searching.
+description: Answers a question from the project's files or the web without changing anything.
 tools: Read, Grep, Glob, WebSearch, WebFetch
 model: sonnet
 ---

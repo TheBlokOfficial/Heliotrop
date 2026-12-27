@@ -6,7 +6,7 @@
     {
       "name": "heliotrop",
       "source": "./plugins/heliotrop",
-      "description": "A light orchestrator workflow: two skills to start a session and three subagents for the larger work."
+      "description": "A light orchestrator workflow: two skills to start a session and three subagents."
     }
   ]
 }

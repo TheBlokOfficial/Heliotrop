@@ -7,11 +7,12 @@
 
 A redesign that removes most of the engine. Upgrade: see "Moving a project from 5.x" in `README.md`.
 
-- Two skills, `helio` and `helio-solo`, replace the injected rules and all earlier skills. Only the user starts them.
+- Two skills, `orchestrator` and `developer`, replace the injected rules and all earlier skills. Only the user starts them.
 - Three agents remain: `researcher`, `implementer` and `reviewer`.
-- Removed: the project contract, session start and end procedures, handover notes, document templates, all hooks
-  (context notices, return checks, edit checks, the direction guard, the transcript archive) and the Codex variant.
-- A project has one document, which its `CLAUDE.md` points to.
+- Removed: the project contract, session start and end procedures, document templates, all hooks (context notices,
+  return checks, edit checks, the direction guard, the transcript archive) and the Codex variant.
+- A project has one document for the user, which its `CLAUDE.md` points to, and optionally a handover note,
+  `handover.md`, beside it.
 
 ## 5.4.0 — 2026-12-25
 

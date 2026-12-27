@@ -1,8 +1,8 @@
 # Heliotrop
 
-A Claude Code plugin for working on a project with a capable partner instead of a procedure. You talk to one session; it
-does the small things itself and gives larger reading and coding to subagents. Each project keeps one document with its
-goal, state, queue and agreements in force.
+A Claude Code plugin for working on a project with a capable partner instead of a procedure. You talk to one session, and
+subagents do the reading and coding. Each project has one document for you to follow, with its goal, state, queue and
+agreements in force. Beside it there may be `handover.md`, a note from one session to the next.
 
 ## Install
 
@@ -15,14 +15,14 @@ The plugin runs in place from this repository, so edits take effect in the next 
 
 ## Skills
 
-Only you start them; the model does not.
+Only you start them; the model does not. Type your first message after the name.
 
 | Skill | Use |
 |---|---|
-| `/helio` | Run the project: talk, decide, delegate the larger work. |
-| `/helio-solo` | One task, hands-on and close to the code. |
+| `/orchestrator` | Run the project: talk and decide, while subagents do the work. |
+| `/developer` | One task, close to the code; only the heavy parts go to subagents. |
 
-A project needs no setup beyond a `CLAUDE.md` that says where its document is.
+A project needs no setup beyond a `CLAUDE.md` that says where your document is.
 
 ## Agents
 
@@ -34,8 +34,8 @@ A project needs no setup beyond a `CLAUDE.md` that says where its document is.
 
 ## Moving a project from 5.x
 
-1. Put what still matters from `.claude/heliotrop/` (the contract, saved state, handover notes) in the project's
-   `CLAUDE.md` or its one document, and make `CLAUDE.md` point to that document.
+1. Put what still matters from `.claude/heliotrop/` (the contract, saved state) in the project's `CLAUDE.md` or in your
+   document, and make `CLAUDE.md` point to that document. A handover note still in use becomes `handover.md` beside it.
 2. Delete `.claude/heliotrop/`.
 
 Version 5.x also left files outside projects that nothing uses or cleans up any more: transcripts in
