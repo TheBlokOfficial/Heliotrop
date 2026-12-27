@@ -18,8 +18,7 @@ i `reviewer`. Nie była jeszcze używana w prawdziwej pracy.
 
 *Tematy, które ktoś naprawdę weźmie, po parę zdań; etapy należą do planu tematu. Zrobiony temat znika.*
 
-1. Przenieść KamReimagined na 6.0 (kroki w `README.md`). Zanim obecny `handoff.md` zniknie, pułapka `SavesMP` ma trafić
-   do dokumentacji narzędzi.
+1. Po kilku sesjach z 6.0 w KamReimagined sprawdzić, czy reguł nie jest za mało albo za dużo i czy dokumenty nie puchną.
 
 ## Ustalenia
 
