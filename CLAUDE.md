@@ -1,17 +1,14 @@
 ## Project
-A Claude Code and Codex plugin: a project-agnostic orchestrator workflow. Layout:
+Heliotrop, a Claude Code plugin: a project-agnostic orchestrator workflow. The plugin is in `plugins/heliotrop/`.
+Goal, state, queue and the agreements in force, including the test every rule must pass: `docs/roadmap.md`.
 
-- `plugins/heliotrop/`: the engine (orchestrator rules, skills, agents, hooks, templates).
-- `tests/hooks/`: hook smoke test on synthetic input.
-- `docs/` (roadmap, decision register, design notes, session notes), `README.md`, `CHANGELOG.md`: documents.
+The owner's install runs in place from the main checkout, so a change there takes effect in every project from its next
+session.
 
 ## Language
-Conversation: Polish. The roadmap: Polish. Other documents: English. Code and commits: English.
+Conversation and the roadmap: Polish. Other documents, code and commits: English.
 
 ## Conventions
 - Commits: Conventional Commits, `<type>(heliotrop): <summary> (<version>)` when the version changes.
-- Branch: `main`.
-
-## Always / never
-- When a change includes a move or rename, do it last, after the edits inside the moved files.
-- After a change, check that no old name or stale reference remains in the files it touched.
+- Branch: `main`. The user decides on releases, commits and pushes.
+- A new version is set in `plugins/heliotrop/.claude-plugin/plugin.json` and gets a `CHANGELOG.md` entry.

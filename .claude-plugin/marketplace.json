@@ -1,12 +1,12 @@
 {
   "name": "heliotrop",
   "owner": { "name": "TheBlok" },
-  "description": "Heliotrop: personal orchestrator workflow engine for Claude Code, shared by all projects.",
+  "description": "Heliotrop: a personal orchestrator workflow for Claude Code, shared by all projects.",
   "plugins": [
     {
       "name": "heliotrop",
       "source": "./plugins/heliotrop",
-      "description": "Project-agnostic orchestrator workflow driven by a shared project contract in .claude/heliotrop/."
+      "description": "A light orchestrator workflow: two skills to start a session and three subagents for the larger work."
     }
   ]
 }

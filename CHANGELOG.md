@@ -3,6 +3,16 @@
 <!-- Changes visible to users of the engine, newest version first. Versions before 1.0.0 (the `stack` plugin, 0.1.0 to
 0.8.0) are described in the git log. -->
 
+## 6.0.0 — 2026-12-27
+
+A redesign that removes most of the engine. Upgrade: see "Moving a project from 5.x" in `README.md`.
+
+- Two skills, `helio` and `helio-solo`, replace the injected rules and all earlier skills. Only the user starts them.
+- Three agents remain: `researcher`, `implementer` and `reviewer`.
+- Removed: the project contract, session start and end procedures, handover notes, document templates, all hooks
+  (context notices, return checks, edit checks, the direction guard, the transcript archive) and the Codex variant.
+- A project has one document, which its `CLAUDE.md` points to.
+
 ## 5.4.0 — 2026-12-25
 
 Upgrade: no setup run needed. To use the guard, add `direction-document: <path>` to the contract `## Overrides`.

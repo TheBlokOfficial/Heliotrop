@@ -1,34 +1,30 @@
 # Roadmapa
 
-<!-- Stan projektu i to, co dalej. Po polsku (`CLAUDE.md`). Do kolejki trafia tylko praca, którą ktoś naprawdę weźmie;
-zrobiona pozycja znika. Historia wersji jest w `CHANGELOG.md`, a powody decyzji w `decisions.md`. -->
+## Cel
 
-## Gdzie jesteśmy
+Przyjemna praca z agentem nad własnymi projektami: rozmowa ze zdolnym partnerem, jeden dokument projektu, żadnych
+ceremonii. Heliotrop dodaje tylko to, czego model sam nie wie albo co jest kwestią gustu właściciela.
 
-Wersja 5.4.0 dla Claude Code i lokalnego Codexa (aplikacja ChatGPT na Windows).
-[Zmiany według wersji](../CHANGELOG.md)
+## Stan
+
+Wersja 6.0.0, tylko dla Claude Code: skille `helio` i `helio-solo`, agenci `researcher`, `implementer` i `reviewer`.
+Nie była jeszcze używana w prawdziwej pracy.
 
 ## Kolejka
 
-1. KamReimagined, dopiero po instalacji 5.2.0 (wcześniej projekt straciłby zabezpieczenia). Ustalone z właścicielem
-   2026-12-22:
-   - z kontraktu usunąć: model w każdym wywołaniu, `context-budget:`, kończenie pracy po budżecie, pliki szczegółów, opis
-     przyczyny błędu, zakaz odpytywania, mierzenie rozmiaru zadań (`read/write`, kolumna Rozmiar, podwajanie dla Opusa);
-     mapowanie zostaje tylko dla zadań o niejasnym zakresie;
-   - w `CLAUDE.md` zostawić z zasad komentarzy tylko własne projektu: powód w kategoriach gry, „the player”, stan
-     deterministyczny, scout rule; wyrównać listę polskich dokumentów z `docs/documents.md`;
-   - w `docs/documents.md` zostawić ze startu i końca sesji tylko kroki własne projektu, a warunek pisania notatki
-     zastąpić domyślnym z silnika; pułapkę `SavesMP` przenieść z `handoff.md` do dokumentacji narzędzi;
-   - uzupełnić indeks ADR-ów według obszarów; dodać wskaźnik `AGENTS.md`;
-   - w `docs/recon/` usunąć notatki zamkniętych tematów, do których nic nie linkuje; najpierw lista dla właściciela.
-2. Po kilku sesjach na modelach 5.6: porównać je z 5.5. Punkt odniesienia z 15 sesji KamReimagined (15–21.12.2026):
-   zwroty `partial` 23 ze 183, subagenci z odrzuconym raportem 59 ze 179.
+1. Przenieść KamReimagined na 6.0 (kroki w `README.md`). Zanim zniknie `handoff.md`, pułapka `SavesMP` ma trafić do
+   dokumentacji narzędzi.
 
-## Pomysły
+## Ustalenia
 
-- Hook przycinający duże wyniki narzędzi, jeśli wrócą długie listy w kontekście orkiestratora.
-- Jeden log błędów dla wyjątków, które hooki dziś połykają.
+- Reguła zostaje tylko wtedy, gdy spełnia jeden z warunków:
+  1. Gust: dwóch dobrych fachowców zrobiłoby to różnie, a właściciel ma swoje zdanie.
+  2. Fakt: model nie może tego wiedzieć sam, np. że subagenci pracują na tych samych plikach.
+  3. Zły nawyk: właściciel wielokrotnie widział, że model tak robi, np. sprawdza trzy razy albo dokłada testy
+     i procedury do zmiany w jednej linii.
 
-## Znane problemy
-
-- Wariant dla Codexa jest sprawdzony testami i buildem, ale nie w samej aplikacji ChatGPT.
+  Zwykłe dobre rzemiosło odpada. W razie wątpliwości: wyciąć.
+- Skill `helio` mieści się na jednym ekranie. Gdy jest pełny, nowa reguła zastępuje starą.
+- Jednorazowa wpadka nie jest powodem do nowej reguły.
+- Reguła potrzebna w jednym projekcie trafia do `CLAUDE.md` tego projektu, nie do Heliotropu.
+- Ten plik jest jedynym dokumentem projektu. Zrobione rzeczy z niego znikają, historię trzyma git.

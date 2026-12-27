@@ -1,5 +1,0 @@
-{
-  "haiku": { "tier": "light", "model": "gpt-6-luna", "effort": "low" },
-  "sonnet": { "tier": "standard", "model": "gpt-6.2-sol", "effort": "medium" },
-  "opus": { "tier": "strong", "model": "gpt-6.2-sol", "effort": "high" }
-}
