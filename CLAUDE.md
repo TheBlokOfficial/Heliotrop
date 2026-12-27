@@ -2,8 +2,8 @@
 Heliotrop, a Claude Code plugin: a project-agnostic orchestrator workflow. The plugin is in `plugins/heliotrop/`.
 Goal, state, queue and the agreements in force, including the test every rule must pass: `docs/roadmap.md`.
 
-The owner's install runs in place from the main checkout, so a change there takes effect in every project from its next
-session.
+The owner's sessions in the desktop app run an uploaded copy of the plugin, not this checkout. A change takes effect only
+after a build and a new upload of the archive from `build/`.
 
 ## Language
 Conversation and the roadmap: Polish. Other documents, code and commits: English.

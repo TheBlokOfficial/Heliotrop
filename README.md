@@ -11,7 +11,9 @@ claude plugin marketplace add "<absolute path to this repository>"
 claude plugin install heliotrop@heliotrop --scope user
 ```
 
-The plugin runs in place from this repository, so edits take effect in the next session or after `/reload-plugins`.
+Installed this way, the plugin runs in place from this repository, so edits take effect in the next session or after
+`/reload-plugins`. In the desktop app you can upload the archive from `build/` instead; that is a copy, so every new
+version has to be uploaded again.
 
 ## Skills
 
