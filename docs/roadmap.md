@@ -11,7 +11,7 @@ ceremonii. Heliotrop dodaje tylko to, czego model sam nie wie albo co jest kwest
 
 *Co działa dziś i czego jeszcze nie wiemy, bez historii i szczegółów. Nieaktualne zdanie się zastępuje.*
 
-Wersja 6.0.0, tylko dla Claude Code: skille `orchestrator` i `developer`, agenci `researcher`, `implementer`
+Wersja 6.0.1, tylko dla Claude Code: skille `orchestrator` i `developer`, agenci `researcher`, `implementer`
 i `reviewer`. Nie była jeszcze używana w prawdziwej pracy.
 
 ## Kolejka
@@ -36,4 +36,5 @@ i `reviewer`. Nie była jeszcze używana w prawdziwej pracy.
 - Reguła potrzebna w jednym projekcie trafia do `CLAUDE.md` tego projektu, nie do Heliotropu.
 - Zasady sekcji dokumentu stoją pod jej nagłówkiem i mówią, co do niej trafia, jak szczegółowo i kiedy znika. Bez
   limitów rozmiaru, bo zmuszają do ścinania tekstu.
-- Właściciel śledzi tylko ten plik. Obok może leżeć `handover.md`, notatka dla następnej sesji. Historię trzyma git.
+- Właściciel śledzi tylko ten plik. Obok leży `handover.md`, stała, zwykle pusta notatka dla następnej sesji.
+  Historię trzyma git.

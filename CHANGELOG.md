@@ -5,8 +5,8 @@ One entry per major version; smaller ones are in the commits.
 ## 6.0.0 — 2026-12-27
 
 A light engine: two skills, `orchestrator` and `developer`, and three agents replace the contract, the injected rules,
-the session procedures, the templates and all hooks. A project has one document for the user and, when needed, a
-handover note. The Codex variant is gone. Each project has to be moved over:
+the session procedures, the templates and all hooks. A project has one document for the user and a handover note
+beside it. The Codex variant is gone. Each project has to be moved over:
 [Moving a project from 5.x](README.md#moving-a-project-from-5x).
 
 ## 5.0.0 — 2026-12-18

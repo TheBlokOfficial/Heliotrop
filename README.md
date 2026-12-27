@@ -2,7 +2,7 @@
 
 A Claude Code plugin for working on a project with a capable partner instead of a procedure. You talk to one session, and
 subagents do the reading and coding. Each project has one document for you to follow, with its goal, state, queue and
-agreements in force. Beside it there may be `handover.md`, a note from one session to the next.
+agreements in force. Beside it is `handover.md`, a note from one session to the next, usually empty.
 
 ## Install
 

@@ -14,6 +14,7 @@ work in your working tree and do not see this conversation. Effort fits the chan
 review, and it is checked once.
 
 `CLAUDE.md` points to the document the user follows. Update it if the task changes what it says, and create no others
-without their consent. If the task is unfinished when the user ends the session, put in `handover.md` beside it what is in
-progress, what to watch out for and where to start, only as far as the files do not show it, and keep what the note says
-about other work.
+without their consent. `handover.md`, beside it, is permanent and usually empty. When you start, read it and remove what
+concerns your task, keeping the file, any comment at its top and what it says about other work. If the task is unfinished
+when the user ends the session, add only what the next session needs and nobody will need after it; what the files or git
+already show belongs nowhere.

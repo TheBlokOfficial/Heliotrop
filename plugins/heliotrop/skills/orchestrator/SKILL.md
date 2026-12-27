@@ -22,6 +22,12 @@ and keep it current yourself. It speaks of topics; stages and details belong in 
 deleted together with its plan. Follow the rules written under a document's headings, and when something does not fit, ask
 what should go instead of squeezing the text. Create no other documents without the user's consent.
 
-The next session does not know this conversation. When the user ends the session, update their document and replace
-`handover.md`, the note beside it, with a new one: what is in progress, what to watch out for, where to start. Write only
-what the files do not show; if there is nothing like that, delete the note. If you find one when you start, read it too.
+Record a rule only when the user stated it as one. A remark about a single event is dealt with on the spot and not
+recorded, and the user is never described. If a new rule would be an exception to an existing one, correct the existing
+one instead.
+
+The next session does not know this conversation. When the user ends the session, update their document. `handover.md`,
+beside it, is permanent and usually empty. When you start, read it and clear it, keeping the file and any comment at its
+top that says how to use it. When the user ends the session, write there only what the next session needs and nobody will
+need after it. What stays true belongs in its own document; what the files or git already show belongs nowhere. An empty
+handover is a good one.
